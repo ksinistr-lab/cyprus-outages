@@ -613,6 +613,29 @@
             background: "#80deea"
         };
 
+        const SEA_MASK_GEOJSON = {
+            type: "Feature",
+            geometry: {
+                type: "Polygon",
+                coordinates: [
+                    [
+                        [15.0, 20.0],
+                        [50.0, 20.0],
+                        [50.0, 50.0],
+                        [15.0, 50.0],
+                        [15.0, 20.0]
+                    ],
+                    [
+                        [32.10, 34.42],
+                        [32.10, 35.80],
+                        [34.78, 35.80],
+                        [34.78, 34.42],
+                        [32.10, 34.42]
+                    ]
+                ]
+            }
+        };
+
         const style = {
             version: 8,
             name: "Cyprus Protomaps Light",
@@ -622,16 +645,31 @@
                 protomaps: {
                     type: "vector",
                     url: "pmtiles://" + baseUrl + "cyprus.pmtiles"
+                },
+                "sea-mask": {
+                    type: "geojson",
+                    data: SEA_MASK_GEOJSON
                 }
             },
-            layers: basemaps.layers("protomaps", lightTheme, { lang: "en" })
+            layers: [
+                ...basemaps.layers("protomaps", lightTheme, { lang: "en" }),
+                {
+                    id: "sea-mask-layer",
+                    type: "fill",
+                    source: "sea-mask",
+                    paint: {
+                        "fill-color": "#80deea",
+                        "fill-opacity": 1
+                    }
+                }
+            ]
         };
 
         const map = new maplibregl.Map({
             container: "map",
             style: style,
-            center: [33.0, 35.0],
-            zoom: 7.5,
+            bounds: [[32.25, 34.55], [34.60, 35.70]],
+            fitBoundsOptions: { padding: getMapPadding() },
             minZoom: 7,
             attributionControl: false
         });
@@ -713,8 +751,8 @@
         map.on("load", () => {
             fitCyprusOverview(0);
             map.setMaxBounds([
-                [27.0, 30.5],
-                [39.5, 35.95]
+                [29.0, 32.0],
+                [38.0, 37.0]
             ]);
 
             fetch(baseUrl + "timeline.geojson")
