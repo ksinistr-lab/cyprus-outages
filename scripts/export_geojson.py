@@ -151,7 +151,12 @@ def export_to_geojson(data_path, locations):
             for outage in data:
                 province = outage.get('provinceEn', 'Unknown')
                 village = outage.get('villageEn', 'Unknown')
-                area = outage.get('areaEn', outage.get('sectionEn', '')) or 'General'
+                area = outage.get('areaEn') or ''
+                if area in ('-', ''):
+                    # Fall back to section, then to a generic label
+                    area = outage.get('sectionEn') or ''
+                    if area in ('-', ''):
+                        area = 'General'
                 category = outage.get('category', 'Fault')
                 
                 unique_id = compute_unique_id(

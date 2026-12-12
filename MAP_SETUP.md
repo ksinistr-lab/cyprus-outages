@@ -38,12 +38,24 @@ pip install pmtiles
 To test locally before deploying:
 
 ```bash
-# Start local server
-cd docs
-python3 -m http.server 8000
+# Start the Range-capable dev server (see note below)
+python3 scripts/dev_server.py --directory docs --port 8000
 
 # Open in browser
-open http://localhost:8000
+open http://127.0.0.1:8000/
+```
+
+> **Important:** pmtiles.js (v3) requires HTTP Byte Serving (`206 Partial Content`)
+> to stream PMTiles archives. The stock `python3 -m http.server` ignores Range
+> headers and always answers `200` with the full file, which makes pmtiles.js
+> throw *"Server returned no content-length header or content-length exceeding
+> request. Check that your storage backend supports HTTP Byte Serving."*
+> `scripts/dev_server.py` is a stdlib-only static server with Range support.
+
+You can also verify the tile pipeline headlessly:
+
+```bash
+python3 scripts/test_pmtiles_fetch.py --url http://127.0.0.1:8000/cyprus.pmtiles --tile 8/151/101
 ```
 
 ---
