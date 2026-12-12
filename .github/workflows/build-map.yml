@@ -4,10 +4,10 @@ on:
   push:
     branches: ["main"]
     paths:
-      - "outages.json"
       - "docs/**"
       - "scripts/**"
       - "data/locations.json"
+  workflow_dispatch:
   workflow_dispatch:
 
 permissions:
