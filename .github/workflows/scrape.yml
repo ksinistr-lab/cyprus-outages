@@ -21,24 +21,18 @@ jobs:
 
       - name: Fetch latest outage data
         run: |
-          curl -sL "https://www.eac.com.cy/en/distribution/faults/" -o /tmp/eac_page.html
+          # -f : treat HTTP 4xx/5xx as an error (no error page saved as data)
+          # -L : follow redirects
+          # --max-time : hard cap so a hung site can't stall the workflow
+          # --retry    : be tolerant of transient network blips
+          curl -fsL --max-time 60 --retry 2 \
+            "https://www.eac.com.cy/en/distribution/faults/" \
+            -o /tmp/eac_page.html
 
-          python3 -c "
-          import re
-          import json
-          import sys
-
-          with open('/tmp/eac_page.html', 'r', encoding='utf-8') as f:
-              content = f.read()
-
-          match = re.search(r'const faults = (\[.*?\]);', content, re.DOTALL)
-          if match:
-              faults_json = match.group(1)
-              faults = json.loads(faults_json)
-              print(json.dumps(faults, indent=2, ensure_ascii=False))
-          else:
-              print('[]')
-          " > outages.json
+          # Strictly parse + validate. Exits non-zero on any unexpected
+          # structure and leaves the last good outages.json untouched,
+          # so a broken EAC page never commits a fake empty list.
+          python3 scripts/scrape.py /tmp/eac_page.html
 
       - name: Commit and push if changed
         run: |
