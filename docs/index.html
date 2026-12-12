@@ -573,19 +573,29 @@
         const TIMEZONE = "Asia/Nicosia";
 
         const DISTRICTS = [
-            { id: "Lefkosia",    label: "Nicosia",   center: [33.3639, 35.1747], zoom: 10.5 },
-            { id: "Lemesos",     label: "Limassol",  center: [33.0333, 34.6853], zoom: 10.5 },
-            { id: "Larnaka",     label: "Larnaca",   center: [33.6236, 34.9236], zoom: 10.5 },
-            { id: "Pafos",       label: "Paphos",    center: [32.4232, 34.7744], zoom: 10.5 },
-            { id: "Ammochostos", label: "Famagusta", center: [33.9828, 35.0392], zoom: 10.5 }
+            { id: "Lefkosia",    label: "Nicosia",   bounds: [[32.62, 34.92], [33.55, 35.22]] },
+            { id: "Lemesos",     label: "Limassol",  bounds: [[32.68, 34.56], [33.28, 34.97]] },
+            { id: "Larnaka",     label: "Larnaca",   bounds: [[33.24, 34.72], [33.82, 35.09]] },
+            { id: "Pafos",       label: "Paphos",    bounds: [[32.25, 34.66], [32.78, 35.19]] },
+            { id: "Ammochostos", label: "Famagusta", bounds: [[33.80, 34.95], [34.10, 35.10]] }
         ];
         const DISTRICT_MAP = Object.fromEntries(DISTRICTS.map(d => [d.id, d]));
 
+        function getMapPadding() {
+            const sidebar = document.getElementById("sidebar");
+            const sidebarOpen = sidebar && !sidebar.classList.contains("collapsed") && window.innerWidth > 640;
+            return {
+                left: sidebarOpen ? 315 : 30,
+                right: 30,
+                top: 30,
+                bottom: 115
+            };
+        }
+
         function fitCyprusOverview(duration) {
-            const leftPad = window.innerWidth > 640 ? 310 : 20;
             map.fitBounds(
                 [[32.25, 34.55], [34.60, 35.70]],
-                { padding: { left: leftPad, right: 20, top: 20, bottom: 95 }, duration: duration }
+                { padding: getMapPadding(), duration: duration }
             );
         }
 
@@ -703,8 +713,8 @@
         map.on("load", () => {
             fitCyprusOverview(0);
             map.setMaxBounds([
-                [31.5, 34.0],
-                [35.4, 35.72]
+                [27.0, 30.5],
+                [39.5, 35.95]
             ]);
 
             fetch(baseUrl + "timeline.geojson")
@@ -1112,16 +1122,41 @@
         function toggleDistrictFilter(districtId) {
             if (!districtId || selectedDistrict === districtId) {
                 selectedDistrict = null;
+                sparkDirty = true;
+                applyState();
                 fitCyprusOverview(600);
-            } else {
-                selectedDistrict = districtId;
-                const info = DISTRICT_MAP[districtId];
-                if (info) {
-                    map.flyTo({ center: info.center, zoom: info.zoom, duration: 600 });
-                }
+                return;
             }
+
+            selectedDistrict = districtId;
             sparkDirty = true;
             applyState();
+
+            const matching = features.filter(f => isFeatureInView(f, false));
+            if (matching.length > 0) {
+                let minLon = Infinity, minLat = Infinity, maxLon = -Infinity, maxLat = -Infinity;
+                for (const f of matching) {
+                    const [lon, lat] = f.geometry.coordinates;
+                    if (lon < minLon) minLon = lon;
+                    if (lat < minLat) minLat = lat;
+                    if (lon > maxLon) maxLon = lon;
+                    if (lat > maxLat) maxLat = lat;
+                }
+                /* Pad tight clusters slightly so markers have breathing room */
+                const lonSpan = maxLon - minLon;
+                const latSpan = maxLat - minLat;
+                const lonPad = lonSpan < 0.04 ? 0.03 : lonSpan * 0.15;
+                const latPad = latSpan < 0.04 ? 0.03 : latSpan * 0.15;
+                map.fitBounds(
+                    [[minLon - lonPad, minLat - latPad], [maxLon + lonPad, maxLat + latPad]],
+                    { padding: getMapPadding(), maxZoom: 11.5, duration: 600 }
+                );
+            } else {
+                const info = DISTRICT_MAP[districtId];
+                if (info && info.bounds) {
+                    map.fitBounds(info.bounds, { padding: getMapPadding(), maxZoom: 10.5, duration: 600 });
+                }
+            }
         }
 
         /* ------------------------------------------------------------------
@@ -1442,7 +1477,7 @@
                     });
                     if (matching.length) {
                         const coords = matching[0].geometry.coordinates;
-                        map.flyTo({ center: coords, zoom: 12, duration: 600 });
+                        map.flyTo({ center: coords, zoom: 12, padding: getMapPadding(), duration: 600 });
                         openPopupForFeatures(matching, coords);
                     }
                 }
