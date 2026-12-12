@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cyprus Power Outages History</title>
+    
+    <!-- MapLibre GL JS -->
+    <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.css" />
+    <script src="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.js"></script>
+    
+    <!-- PMTiles -->
+    <script src="https://unpkg.com/pmtiles@3/dist/pmtiles.js"></script>
+    
+    <!-- Protomaps Basemaps -->
+    <script src="https://unpkg.com/@protomaps/basemaps@4/dist/basemaps.js"></script>
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            overflow: hidden;
+            background: #1a1a2e;
+        }
+        
+        #map {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100vh;
+            z-index: 1;
+        }
+        
+        .controls {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 1000;
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 12px;
+            padding: 16px 24px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            max-width: 90vw;
+        }
+        
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        
+        .control-group label {
+            font-size: 12px;
+            font-weight: 600;
+            color: #666;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        
+        #time-slider {
+            width: 300px;
+            height: 6px;
+            -webkit-appearance: none;
+            background: #e0e0e0;
+            border-radius: 3px;
+            outline: none;
+        }
+        
+        #time-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 20px;
+            height: 20px;
+            background: #4a90d9;
+            border-radius: 50%;
+            cursor: pointer;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+        }
+        
+        #time-slider::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            background: #4a90d9;
+            border-radius: 50%;
+            cursor: pointer;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+            border: none;
+        }
+        
+        .time-display {
+            min-width: 200px;
+            text-align: center;
+        }
+        
+        .time-display .datetime {
+            font-size: 18px;
+            font-weight: 700;
+            color: #333;
+        }
+        
+        .time-display .count {
+            font-size: 14px;
+            color: #666;
+            margin-top: 4px;
+        }
+        
+        .time-display .count.active {
+            color: #e63946;
+            font-weight: 600;
+        }
+        
+        .time-display .count.idle {
+            color: #2a9d8f;
+            font-weight: 600;
+        }
+        
+        #play-pause {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            border: none;
+            background: #4a90d9;
+            color: white;
+            font-size: 20px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+            box-shadow: 0 2px 8px rgba(74, 144, 217, 0.4);
+        }
+        
+        #play-pause:hover {
+            background: #3a7bc8;
+            transform: scale(1.05);
+        }
+        
+        #play-pause.playing {
+            background: #e63946;
+            box-shadow: 0 2px 8px rgba(230, 57, 70, 0.4);
+        }
+        
+        .legend {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            z-index: 1000;
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 8px;
+            padding: 12px 16px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+        }
+        
+        .legend-title {
+            font-size: 12px;
+            font-weight: 600;
+            color: #666;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 8px;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 6px;
+        }
+        
+        .legend-item:last-child {
+            margin-bottom: 0;
+        }
+        
+        .legend-color {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+        }
+        
+        .legend-color.fault {
+            background: #e63946;
+        }
+        
+        .legend-color.scheduled {
+            background: #f4a261;
+        }
+        
+        .legend-label {
+            font-size: 13px;
+            color: #333;
+        }
+        
+        .loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 1000;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 20px 30px;
+            border-radius: 8px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+            text-align: center;
+        }
+        
+        .loading-spinner {
+            width: 40px;
+            height: 40px;
+            border: 4px solid #e0e0e0;
+            border-top-color: #4a90d9;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 12px;
+        }
+        
+        .loading-text {
+            font-size: 14px;
+            color: #666;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        
+        @media (max-width: 768px) {
+            .controls {
+                bottom: 10px;
+                left: 10px;
+                right: 10px;
+                transform: none;
+                flex-direction: column;
+                align-items: stretch;
+            }
+            
+            #time-slider {
+                width: 100%;
+            }
+            
+            .time-display {
+                min-width: auto;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+    
+    <div class="loading" id="loading">
+        <div class="loading-spinner"></div>
+        <div class="loading-text">Loading outage history...</div>
+    </div>
+    
+    <div class="legend">
+        <div class="legend-title">Outage Types</div>
+        <div class="legend-item">
+            <div class="legend-color fault"></div>
+            <span class="legend-label">Fault (Unplanned)</span>
+        </div>
+        <div class="legend-item">
+            <div class="legend-color scheduled"></div>
+            <span class="legend-label">Scheduled Interruption</span>
+        </div>
+    </div>
+    
+    <div class="controls">
+        <div class="control-group">
+            <label>Time</label>
+            <input type="range" id="time-slider" min="0" max="100" value="0" step="1">
+        </div>
+        
+        <div class="time-display">
+            <div class="datetime" id="datetime">-</div>
+            <div class="count" id="count">Loading...</div>
+        </div>
+        
+        <button id="play-pause" title="Play/Pause">▶</button>
+    </div>
+    
+    <script>
+        // Global state
+        let map;
+        let timelineData = [];
+        let minTs, maxTs;
+        let currentTime = 0;
+        let isPlaying = false;
+        let playInterval = null;
+        
+        // Initialize map
+        function initMap() {
+            map = new maplibregl.Map({
+                container: 'map',
+                style: {
+                    version: 8,
+                    sources: {
+                        protomaps: {
+                            type: 'vector',
+                            url: 'pmtiles://./cyprus.pmtiles'
+                        }
+                    },
+                    layers: [
+                        ...maplibregl.workerGroup.mapLayer({
+                            source: 'protomaps',
+                            style: {
+                                ...maplibregl.workerGroup.createStyle(basemaps.namedFlavor('light')),
+                                sources: { protomaps: { url: 'pmtiles://./cyprus.pmtiles' } }
+                            }
+                        }),
+                        {
+                            id: 'outages-layer',
+                            type: 'circle',
+                            source: 'outages',
+                            paint: {
+                                'circle-radius': [
+                                    'interpolate',
+                                    ['linear'],
+                                    ['zoom'],
+                                    0, 8,
+                                    5, 10,
+                                    12, 12,
+                                    18, 16
+                                ],
+                                'circle-color': [
+                                    'case',
+                                    ['==', ['get', 'type'], 'Scheduled Interruption'],
+                                    '#f4a261',
+                                    '#e63946'
+                                ],
+                                'circle-opacity': 0.8,
+                                'circle-stroke-width': 2,
+                                'circle-stroke-color': '#ffffff'
+                            }
+                        }
+                    ]
+                },
+                center: [33.2, 34.95],
+                zoom: 8,
+                attributionControl: false
+            });
+            
+            // Add attribution
+            map.addControl(
+                new maplibregl.AttributionControl({ compact: true }),
+                'bottom-right'
+            );
+            
+            // Set max bounds to Cyprus region
+            map.setMaxBounds([
+                [32.2, 34.5],
+                [34.7, 35.8]
+            ]);
+            
+            // Protocol setup
+            const protocol = new pmtiles.Protocol();
+            maplibregl.addProtocol('pmtiles', protocol.tile);
+            
+            // Load timeline data
+            loadTimelineData();
+        }
+        
+        // Load GeoJSON data
+        function loadTimelineData() {
+            fetch('./timeline.geojson')
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error('Failed to load timeline data');
+                    }
+                    return response.json();
+                })
+                .then(data => {
+                    timelineData = data.features;
+                    
+                    if (timelineData.length === 0) {
+                        document.getElementById('loading').innerHTML = 
+                            '<div class="loading-text">No outage data available</div>';
+                        return;
+                    }
+                    
+                    // Calculate time range
+                    minTs = Math.min(...timelineData.map(f => f.properties.start_ts));
+                    maxTs = Math.max(...timelineData.map(f => f.properties.end_ts));
+                    
+                    // Add data source to map
+                    map.addSource('outages', {
+                        type: 'geojson',
+                        data: data
+                    });
+                    
+                    // Add outage layer
+                    map.addLayer({
+                        id: 'outages-layer',
+                        type: 'circle',
+                        source: 'outages',
+                        paint: {
+                            'circle-radius': [
+                                'interpolate',
+                                ['linear'],
+                                ['zoom'],
+                                0, 8,
+                                5, 10,
+                                12, 12,
+                                18, 16
+                            ],
+                            'circle-color': [
+                                'case',
+                                ['==', ['get', 'type'], 'Scheduled Interruption'],
+                                '#f4a261',
+                                '#e63946'
+                            ],
+                            'circle-opacity': 0.8,
+                            'circle-stroke-width': 2,
+                            'circle-stroke-color': '#ffffff'
+                        }
+                    }, 'waterway-label');
+                    
+                    // Setup click handler
+                    map.on('click', 'outages-layer', (e) => {
+                        const props = e.features[0].properties;
+                        const popup = new maplibregl.Popup({ closeButton: true })
+                            .setLngLat(e.lngLat)
+                            .setHTML(`
+                                <strong>${props.district}</strong><br>
+                                ${props.village}<br>
+                                ${props.area}<br><br>
+                                <strong>Type:</strong> ${props.type}<br>
+                                <strong>Start:</strong> ${formatTime(props.start_ts)}<br>
+                                <strong>End:</strong> ${formatTime(props.end_ts)}
+                            `);
+                        popup.addTo(map);
+                    });
+                    
+                    // Enable hover cursor
+                    map.on('mouseenter', 'outages-layer', () => {
+                        map.getCanvas().style.cursor = 'pointer';
+                    });
+                    
+                    map.on('mouseleave', 'outages-layer', () => {
+                        map.getCanvas().style.cursor = '';
+                    });
+                    
+                    // Initialize slider
+                    setupSlider();
+                    
+                    // Hide loading
+                    document.getElementById('loading').style.display = 'none';
+                    
+                    // Initial render
+                    updateDisplay();
+                })
+                .catch(error => {
+                    console.error('Error loading timeline data:', error);
+                    document.getElementById('loading').innerHTML = 
+                        `<div class="loading-text">Error loading data: ${error.message}</div>`;
+                });
+        }
+        
+        // Setup slider and controls
+        function setupSlider() {
+            const slider = document.getElementById('time-slider');
+            slider.min = minTs;
+            slider.max = maxTs;
+            slider.value = currentTime;
+            
+            slider.addEventListener('input', (e) => {
+                pausePlayback();
+                currentTime = parseInt(e.target.value);
+                updateDisplay();
+            });
+            
+            // Play/Pause button
+            const playPauseBtn = document.getElementById('play-pause');
+            playPauseBtn.addEventListener('click', togglePlayback);
+        }
+        
+        // Toggle playback
+        function togglePlayback() {
+            if (isPlaying) {
+                pausePlayback();
+            } else {
+                startPlayback();
+            }
+        }
+        
+        // Start playback
+        function startPlayback() {
+            isPlaying = true;
+            document.getElementById('play-pause').classList.add('playing');
+            document.getElementById('play-pause').innerHTML = '⏸';
+            
+            playInterval = setInterval(() => {
+                const slider = document.getElementById('time-slider');
+                
+                if (currentTime >= maxTs) {
+                    currentTime = minTs;
+                    slider.value = minTs;
+                } else {
+                    currentTime += 600; // 10 minutes
+                    slider.value = currentTime;
+                }
+                
+                updateDisplay();
+            }, 150);
+        }
+        
+        // Pause playback
+        function pausePlayback() {
+            isPlaying = false;
+            document.getElementById('play-pause').classList.remove('playing');
+            document.getElementById('play-pause').innerHTML = '▶';
+            
+            if (playInterval) {
+                clearInterval(playInterval);
+                playInterval = null;
+            }
+        }
+        
+        // Update display
+        function updateDisplay() {
+            const datetimeEl = document.getElementById('datetime');
+            const countEl = document.getElementById('count');
+            const slider = document.getElementById('time-slider');
+            
+            // Update datetime
+            datetimeEl.textContent = formatTime(currentTime);
+            
+            // Update count
+            const activeOutages = timelineData.filter(f => {
+                const start = f.properties.start_ts;
+                const end = f.properties.end_ts;
+                return start <= currentTime && end >= currentTime;
+            });
+            
+            countEl.textContent = `${activeOutages.length} active outages`;
+            countEl.className = activeOutages.length > 0 ? 'count active' : 'count idle';
+            
+            // Update filter
+            map.setFilter('outages-layer', [
+                'all',
+                ['<=', ['get', 'start_ts'], currentTime],
+                ['>=', ['get', 'end_ts'], currentTime]
+            ]);
+        }
+        
+        // Format timestamp to Asia/Nicosia time
+        function formatTime(ts) {
+            if (!ts) return '-';
+            
+            const date = new Date(ts * 1000);
+            return date.toLocaleString('en-GB', {
+                timeZone: 'Asia/Nicosia',
+                day: '2-digit',
+                month: '2-digit',
+                year: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: false
+            });
+        }
+        
+        // Initialize when DOM is ready
+        document.addEventListener('DOMContentLoaded', () => {
+            initMap();
+        });
+    </script>
+</body>
+</html>
