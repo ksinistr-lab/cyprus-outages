@@ -35,12 +35,6 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install git-history
-        run: pip install git-history
-
-      - name: Build SQLite from git history
-        run: git-history file outages.db outages.json --id locationCombinedText
-
       - name: Export GeoJSON
         run: python scripts/export_geojson.py
 
