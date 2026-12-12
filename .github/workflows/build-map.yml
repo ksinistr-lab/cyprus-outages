@@ -7,6 +7,10 @@ on:
       - "docs/**"
       - "scripts/**"
       - "data/locations.json"
+  schedule:
+    # Rebuild the map from the accumulated git history once a day. Delayed
+    # until after the busy morning hours; the scrape logs every 30 minutes.
+    - cron: "0 6 * * *"
   workflow_dispatch:
 
 permissions:
