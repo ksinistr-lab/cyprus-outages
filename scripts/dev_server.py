@@ -16,7 +16,10 @@ Then open http://127.0.0.1:8000/ in the browser.
 Standard library only. Python 3.11+.
 """
 
+from __future__ import annotations
+
 import argparse
+import functools
 import os
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
@@ -24,10 +27,17 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 class RangeHTTPRequestHandler(SimpleHTTPRequestHandler):
     """SimpleHTTPRequestHandler with HTTP Range (Byte Serving) support."""
 
+    def _send_416(self, fs_size: int, message: str) -> None:
+        self.send_response(416, message)
+        self.send_header("Content-Range", f"bytes */{fs_size}")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def send_head(self):  # noqa: N802 (http.server API)
+        self._range_length = None
         path = self.translate_path(self.path)
         if os.path.isdir(path):
-            # Let the base class handle directory listings.
+            # Let the base class handle directory listings / index.html.
             return super().send_head()
 
         try:
@@ -41,38 +51,62 @@ class RangeHTTPRequestHandler(SimpleHTTPRequestHandler):
 
             range_header = self.headers.get("Range")
             if range_header:
-                # We only need to support "bytes=START-END" (single range),
-                # which is all pmtiles.js sends.
                 if not range_header.startswith("bytes="):
-                    self.send_error(416, "Unsupported range unit")
                     f.close()
+                    self._send_416(fs_size, "Unsupported range unit")
                     return None
 
                 range_spec = range_header[len("bytes="):].split(",")[0].strip()
-                start_str, _, end_str = range_spec.partition("-")
-                try:
-                    start = int(start_str) if start_str else 0
-                    end = int(end_str) if end_str else fs_size - 1
-                except ValueError:
-                    self.send_error(416, "Malformed range")
+                if "-" not in range_spec:
                     f.close()
+                    self._send_416(fs_size, "Malformed range")
                     return None
 
-                if start >= fs_size or start > end:
-                    self.send_response(416, "Requested range not satisfiable")
-                    self.send_header("Content-Range", f"bytes */{fs_size}")
-                    self.end_headers()
+                if fs_size == 0:
                     f.close()
+                    self._send_416(0, "Requested range not satisfiable")
+                    return None
+
+                start_str, _, end_str = range_spec.partition("-")
+                start_str = start_str.strip()
+                end_str = end_str.strip()
+                if not start_str and not end_str:
+                    f.close()
+                    self._send_416(fs_size, "Malformed range")
+                    return None
+
+                try:
+                    if start_str == "":
+                        suffix = int(end_str)
+                        if suffix <= 0:
+                            f.close()
+                            self._send_416(fs_size, "Requested range not satisfiable")
+                            return None
+                        start = max(0, fs_size - suffix)
+                        end = fs_size - 1
+                    else:
+                        start = int(start_str)
+                        end = int(end_str) if end_str else fs_size - 1
+                        if start < 0 or end < 0:
+                            f.close()
+                            self._send_416(fs_size, "Malformed range")
+                            return None
+                except ValueError:
+                    f.close()
+                    self._send_416(fs_size, "Malformed range")
+                    return None
+
+                end = min(end, fs_size - 1)
+                if start >= fs_size or start > end:
+                    f.close()
+                    self._send_416(fs_size, "Requested range not satisfiable")
                     return None
 
                 length = end - start + 1
                 f.seek(start)
 
                 self.send_response(206, "Partial Content")
-                self.send_header(
-                    "Content-Type",
-                    self.guess_type(path),
-                )
+                self.send_header("Content-Type", self.guess_type(path))
                 self.send_header("Accept-Ranges", "bytes")
                 self.send_header("Content-Range", f"bytes {start}-{end}/{fs_size}")
                 self.send_header("Content-Length", str(length))
@@ -117,8 +151,9 @@ def main() -> None:
     parser.add_argument("--bind", default="127.0.0.1", help="Address to bind")
     args = parser.parse_args()
 
-    os.chdir(os.path.abspath(args.directory))
-    server = ThreadingHTTPServer((args.bind, args.port), RangeHTTPRequestHandler)
+    serve_dir = os.path.abspath(args.directory)
+    handler = functools.partial(RangeHTTPRequestHandler, directory=serve_dir)
+    server = ThreadingHTTPServer((args.bind, args.port), handler)
     print(f"Serving {args.directory!r} at http://{args.bind}:{args.port}/ (Range enabled)")
     try:
         server.serve_forever()

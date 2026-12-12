@@ -5,21 +5,24 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Cyprus Power Outages - History Map</title>
 
-    <!-- MapLibre GL JS (pinned to major v4 per spec) -->
-    <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.css">
-    <script src="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.js"></script>
+    <!-- MapLibre GL JS (pinned v4.7.1 with SRI) -->
+    <link rel="stylesheet"
+          href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css"
+          integrity="sha384-MinO0mNliZ3vwppuPOUnGa+iq619pfMhLVUXfC4LHwSCvF9H+6P/KO4Q7qBOYV5V"
+          crossorigin="anonymous">
+    <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"
+            integrity="sha384-SYKAG6cglRMN0RVvhNeBY0r3FYKNOJtznwA0v7B5Vp9tr31xAHsZC0DqkQ/pZDmj"
+            crossorigin="anonymous"></script>
 
-    <!-- PMTiles protocol for MapLibre -->
-    <script src="https://unpkg.com/pmtiles@3/dist/pmtiles.js"></script>
+    <!-- PMTiles protocol for MapLibre (pinned v3.2.1 with SRI) -->
+    <script src="https://unpkg.com/pmtiles@3.2.1/dist/pmtiles.js"
+            integrity="sha384-QfbOCebHNw8pQiPAOd2IFee2v2A5VYZxBk0+JGZ5H+3mfzVIp6zsQNkTsfGJot93"
+            crossorigin="anonymous"></script>
 
-    <!--
-      Protomaps basemaps style generator.
-      NOTE: @protomaps/basemaps@4 does not exist on the npm registry
-      (the package was first published as 5.0.0), so we pin @5.
-      The API used here (namedFlavor, layers) is identical, and the
-      sprite/glyphs assets below are the v4 asset URLs from the spec.
-    -->
-    <script src="https://unpkg.com/@protomaps/basemaps@5/dist/basemaps.js"></script>
+    <!-- Protomaps basemaps style generator (pinned v5.7.2 with SRI) -->
+    <script src="https://unpkg.com/@protomaps/basemaps@5.7.2/dist/basemaps.js"
+            integrity="sha384-fzuU7k7ZWwfZAe1+3h7plrSA6dNazJaM2NsKVwcrReJLK0gwVwyOSyPwROl9m1M0"
+            crossorigin="anonymous"></script>
 
     <style>
         html, body {
@@ -80,42 +83,58 @@
             box-shadow: 0 -1px 8px rgba(0, 0, 0, 0.2);
             display: flex;
             align-items: center;
-            gap: 14px;
+            gap: 10px;
             flex-wrap: wrap;
         }
         #time-slider {
-            flex: 1 1 320px;
-            min-width: 200px;
+            flex: 1 1 240px;
+            min-width: 160px;
             accent-color: #e63946;
         }
         .time-label {
             font-size: 14px;
             font-weight: 600;
             white-space: nowrap;
-            min-width: 170px;
+            min-width: 150px;
         }
         .count-label {
             font-size: 13px;
             white-space: nowrap;
-            min-width: 130px;
+            min-width: 120px;
             color: #444;
         }
         .count-label strong {
             color: #e63946;
             font-size: 15px;
         }
-        #play-pause {
+        .timeline-btn {
             border: none;
             background: #222;
             color: #fff;
-            width: 44px;
             height: 34px;
+            padding: 0 12px;
             border-radius: 6px;
-            font-size: 14px;
+            font-size: 13px;
+            font-weight: 500;
             cursor: pointer;
         }
-        #play-pause:hover { background: #444; }
+        .timeline-btn:hover { background: #444; }
+        #play-pause {
+            width: 44px;
+            padding: 0;
+            font-size: 14px;
+        }
         #play-pause.playing { background: #e63946; }
+        .timeline-select {
+            height: 34px;
+            padding: 0 8px;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            background: #fff;
+            color: #222;
+            font-size: 13px;
+            cursor: pointer;
+        }
         #loading {
             position: absolute;
             top: 50%;
@@ -131,6 +150,28 @@
         .maplibregl-popup-content {
             font-family: system-ui, sans-serif;
             font-size: 13px;
+            padding: 10px 12px;
+        }
+        .popup-summary {
+            margin-bottom: 6px;
+            padding-bottom: 4px;
+            border-bottom: 1px solid #e5e5e5;
+            font-size: 12px;
+            color: #333;
+        }
+        .popup-list {
+            max-height: 260px;
+            overflow-y: auto;
+        }
+        .popup-item + .popup-item {
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px solid #eee;
+        }
+        .popup-tz {
+            font-size: 11px;
+            color: #888;
+            margin-top: 6px;
         }
     </style>
 </head>
@@ -140,7 +181,10 @@
     <div class="header">
         <h1>Cyprus Power Outages</h1>
         <div style="font-size:12px; color:#555; margin-bottom:6px;">
-            Historical outages from <a href="https://www.eac.com.cy/en/distribution/faults/">EAC</a>,
+            Historical outages from
+            <a href="https://www.eac.com.cy/en/distribution/faults/"
+               target="_blank"
+               rel="noopener noreferrer">EAC</a>,
             scraped via git (Simon Willison's git-scraping).
         </div>
         <div class="legend">
@@ -152,8 +196,21 @@
     <div id="loading">Loading outage history&hellip;</div>
 
     <div class="timeline-panel">
-        <button id="play-pause" title="Play / Pause">&#9654;</button>
-        <input type="range" id="time-slider" min="0" max="0" value="0" step="600">
+        <button id="play-pause" class="timeline-btn" title="Play / Pause" aria-label="Play timeline">&#9654;</button>
+        <select id="range-select" class="timeline-select" aria-label="Time window" title="Time window">
+            <option value="0" selected>All</option>
+            <option value="86400">24h</option>
+            <option value="604800">7d</option>
+            <option value="2592000">30d</option>
+        </select>
+        <select id="speed-select" class="timeline-select" aria-label="Playback step" title="Playback step">
+            <option value="600" selected>10m</option>
+            <option value="1800">30m</option>
+            <option value="7200">2h</option>
+            <option value="21600">6h</option>
+        </select>
+        <input type="range" id="time-slider" min="0" max="0" value="0" step="1" aria-label="Outage timeline">
+        <button id="jump-latest" class="timeline-btn" aria-label="Jump to latest" title="Jump to latest">Latest</button>
         <span class="time-label" id="time-label">&ndash;</span>
         <span class="count-label" id="count-label">&ndash;</span>
     </div>
@@ -169,7 +226,7 @@
 
         /*
          * Base URL of this page, always ending with "/".
-         * Works both locally (python http.server) and on GitHub Pages,
+         * Works both locally (scripts/dev_server.py) and on GitHub Pages,
          * where cyprus.pmtiles sits next to index.html.
          */
         let baseUrl = window.location.href;
@@ -198,17 +255,32 @@
             style: style,
             center: [33.4, 35.0],
             zoom: 7.5,
+            minZoom: 7,
             attributionControl: false
         });
         map.addControl(new maplibregl.AttributionControl({ compact: true }), "top-right");
+
+        map.on("error", (e) => {
+            console.error("Map error:", e);
+            const el = document.getElementById("loading");
+            if (el) {
+                const msg = (e && e.error && e.error.message)
+                    ? e.error.message
+                    : "failed to load basemap tiles";
+                el.textContent = "Map error: " + msg;
+            }
+        });
 
         /* ------------------------------------------------------------------
          * 2. Timeline state (populated after fetch).
          * ------------------------------------------------------------------ */
         let features = [];
+        let dataMin = 0;
+        let dataMax = 0;
         let sliderMin = 0;
         let sliderMax = 0;
         let currentTs = 0;
+        let playStep = 600;
         let playing = false;
         let playTimer = null;
 
@@ -231,30 +303,30 @@
          * ------------------------------------------------------------------ */
         map.on("load", () => {
             /*
-             * The tile source is clipped to the Cyprus bbox, but we give the
-             * map extra room towards the open sea (west/south) so the user
-             * can center e.g. Paphos or drift into the water to read nearby
-             * labels. The latitude ceiling is kept just above the island's
-             * north coast so the Turkish mainland does not come into view.
-             * The data coverage is unaffected - outages still only ever
-             * appear on land where the tiles exist.
+             * Extra panning room around the island while keeping the north
+             * coast (including Karpas up to ~35.70°N) visible and Turkey out
+             * of view.
              */
             map.setMaxBounds([
                 [31.5, 34.0],   /* southwest: min_lon, min_lat */
-                [35.4, 35.6]    /* northeast:  max_lon, max_lat */
+                [35.4, 35.72]   /* northeast: max_lon, max_lat */
             ]);
 
-            /* Fetch the pre-built timeline (single frontend fetch, per spec). */
+            /* Fetch the pre-built timeline (single frontend fetch). */
             fetch(baseUrl + "timeline.geojson")
                 .then(r => {
                     if (!r.ok) throw new Error("HTTP " + r.status);
                     return r.json();
                 })
                 .then(geojson => {
-                    features = geojson.features || [];
+                    features = Array.isArray(geojson.features) ? geojson.features : [];
+                    const metaLatest = geojson.metadata && Number.isFinite(geojson.metadata.latest_commit_ts)
+                        ? geojson.metadata.latest_commit_ts
+                        : null;
                     setupSourceAndLayer();
-                    setupSlider();
-                    document.getElementById("loading").remove();
+                    setupSlider(metaLatest);
+                    const loadingEl = document.getElementById("loading");
+                    if (loadingEl) loadingEl.remove();
                 })
                 .catch(err => {
                     const el = document.getElementById("loading");
@@ -309,26 +381,59 @@
                 map.getCanvas().style.cursor = "";
             });
 
-            /* Click -> popup */
+            /* Click -> multi-feature popup */
             map.on("click", "outages-layer", (e) => {
-                const f = e.features[0];
-                const p = f.properties;
-                const html =
-                    "<strong>" + escapeHtml(p.district) + " / " + escapeHtml(p.village) + "</strong><br>" +
-                    "Area: " + escapeHtml(p.area) + "<br>" +
-                    "Type: " + escapeHtml(p.type) + "<br>" +
-                    "Start: " + formatTs(p.start_ts) + "<br>" +
-                    "End: " + formatTs(p.end_ts) +
-                    "<div style='font-size:11px;color:#888;margin-top:4px'>Time in Asia/Nicosia</div>";
-                new maplibregl.Popup({ maxWidth: "260px" })
-                    .setLngLat(f.geometry.coordinates)
+                if (!e.features || !e.features.length) return;
+                const seenIds = new Set();
+                const unique = [];
+                for (const feat of e.features) {
+                    const props = feat.properties || {};
+                    const id = props.id || (props.district + "|" + props.village + "|" + props.area + "|" + props.start_ts);
+                    if (!seenIds.has(id)) {
+                        seenIds.add(id);
+                        unique.push(feat);
+                    }
+                }
+                if (!unique.length) return;
+
+                let html = "";
+                if (unique.length > 1) {
+                    html += "<div class='popup-summary'><strong>" + unique.length + " outages at this location</strong></div>";
+                }
+                html += "<div class='popup-list'>";
+                for (const feat of unique) {
+                    const p = feat.properties || {};
+                    const isActive = p.active === true || p.active === "true";
+                    const endLabel = isActive
+                        ? "Ongoing"
+                        : (Number.isFinite(Number(p.end_ts)) ? formatTs(Number(p.end_ts)) : "Unknown");
+                    const startLabel = Number.isFinite(Number(p.start_ts))
+                        ? formatTs(Number(p.start_ts))
+                        : "Unknown";
+                    const expectedLine = p.expected_recovery
+                        ? "<br>Expected: " + escapeHtml(p.expected_recovery)
+                        : "";
+
+                    html += "<div class='popup-item'>" +
+                        "<strong>" + escapeHtml(p.district) + " / " + escapeHtml(p.village) + "</strong><br>" +
+                        "Area: " + escapeHtml(p.area) + "<br>" +
+                        "Type: " + escapeHtml(p.type) + "<br>" +
+                        "Start: " + startLabel + "<br>" +
+                        "End: " + endLabel +
+                        expectedLine +
+                        "</div>";
+                }
+                html += "</div><div class='popup-tz'>Time in Asia/Nicosia</div>";
+
+                new maplibregl.Popup({ maxWidth: "280px" })
+                    .setLngLat(unique[0].geometry.coordinates)
                     .setHTML(html)
                     .addTo(map);
             });
         }
 
         function escapeHtml(s) {
-            return String(s)
+            return String(s ?? "")
                 .replace(/&/g, "&amp;")
                 .replace(/</g, "&lt;")
                 .replace(/>/g, "&gt;")
@@ -338,29 +443,77 @@
         /* ------------------------------------------------------------------
          * 4. Timeline slider + playback.
          * ------------------------------------------------------------------ */
-        function setupSlider() {
-            if (!features.length) {
+        function setupSlider(metaLatestTs) {
+            let minTs = Infinity;
+            let maxTs = -Infinity;
+            for (const f of features) {
+                const p = f.properties || {};
+                if (Number.isFinite(p.start_ts) && p.start_ts < minTs) minTs = p.start_ts;
+                if (Number.isFinite(p.end_ts) && p.end_ts > maxTs) maxTs = p.end_ts;
+            }
+            if (Number.isFinite(metaLatestTs) && metaLatestTs > maxTs) {
+                maxTs = metaLatestTs;
+                if (!Number.isFinite(minTs)) minTs = metaLatestTs;
+            }
+
+            if (!Number.isFinite(minTs) || !Number.isFinite(maxTs)) {
                 document.getElementById("count-label").textContent = "No data";
                 return;
             }
 
-            sliderMin = Math.min(...features.map(f => f.properties.start_ts));
-            sliderMax = Math.max(...features.map(f => f.properties.end_ts));
+            dataMin = minTs;
+            dataMax = maxTs;
+            sliderMin = dataMin;
+            sliderMax = dataMax;
             currentTs = sliderMax; /* start at the most recent moment */
 
             const slider = document.getElementById("time-slider");
+            const rangeSelect = document.getElementById("range-select");
+            const speedSelect = document.getElementById("speed-select");
+            const jumpLatestBtn = document.getElementById("jump-latest");
+            const playPauseBtn = document.getElementById("play-pause");
+
             slider.min = sliderMin;
             slider.max = sliderMax;
             slider.value = currentTs;
-            slider.step = 600;
+            slider.step = "1";
 
             slider.addEventListener("input", () => {
+                stopPlayback();
                 currentTs = Number(slider.value);
                 applyTime();
             });
 
-            const btn = document.getElementById("play-pause");
-            btn.addEventListener("click", togglePlay);
+            rangeSelect.addEventListener("change", () => {
+                const rangeSec = Number(rangeSelect.value);
+                sliderMin = rangeSec > 0 ? Math.max(dataMin, dataMax - rangeSec) : dataMin;
+                sliderMax = dataMax;
+                slider.min = sliderMin;
+                slider.max = sliderMax;
+                if (currentTs < sliderMin) currentTs = sliderMin;
+                if (currentTs > sliderMax) currentTs = sliderMax;
+                slider.value = currentTs;
+                applyTime();
+            });
+
+            speedSelect.addEventListener("change", () => {
+                playStep = Number(speedSelect.value) || 600;
+            });
+
+            jumpLatestBtn.addEventListener("click", () => {
+                stopPlayback();
+                currentTs = sliderMax;
+                slider.value = currentTs;
+                applyTime();
+            });
+
+            playPauseBtn.addEventListener("click", togglePlay);
+
+            document.addEventListener("visibilitychange", () => {
+                if (document.hidden && playing) {
+                    stopPlayback();
+                }
+            });
 
             applyTime();
         }
@@ -368,8 +521,10 @@
         function activeCountAt(ts) {
             let n = 0;
             for (const f of features) {
-                const p = f.properties;
-                if (p.start_ts <= ts && p.end_ts >= ts) n++;
+                const p = f.properties || {};
+                if (Number.isFinite(p.start_ts) && Number.isFinite(p.end_ts)) {
+                    if (p.start_ts <= ts && p.end_ts >= ts) n++;
+                }
             }
             return n;
         }
@@ -379,7 +534,7 @@
             document.getElementById("count-label").innerHTML =
                 "<strong>" + activeCountAt(currentTs) + "</strong> active outages";
 
-            /* Strict WebGL filter (per spec). */
+            /* Strict WebGL filter. */
             map.setFilter("outages-layer", [
                 "all",
                 ["<=", ["get", "start_ts"], currentTs],
@@ -387,25 +542,37 @@
             ]);
         }
 
-        function togglePlay() {
+        function stopPlayback() {
+            if (!playing) return;
+            playing = false;
+            clearInterval(playTimer);
+            playTimer = null;
             const btn = document.getElementById("play-pause");
+            btn.classList.remove("playing");
+            btn.innerHTML = "&#9654;";
+            btn.setAttribute("aria-label", "Play timeline");
+        }
+
+        function togglePlay() {
             if (playing) {
-                playing = false;
-                clearInterval(playTimer);
-                btn.classList.remove("playing");
-                btn.innerHTML = "&#9654;";
-            } else {
-                playing = true;
-                btn.classList.add("playing");
-                btn.innerHTML = "&#10074;&#10074;";
-                /* +600 s every 150 ms */
-                playTimer = setInterval(() => {
-                    currentTs += 600;
-                    if (currentTs > sliderMax) currentTs = sliderMin;
-                    document.getElementById("time-slider").value = currentTs;
-                    applyTime();
-                }, 150);
+                stopPlayback();
+                return;
             }
+            const btn = document.getElementById("play-pause");
+            playing = true;
+            btn.classList.add("playing");
+            btn.innerHTML = "&#10074;&#10074;";
+            btn.setAttribute("aria-label", "Pause timeline");
+
+            playTimer = setInterval(() => {
+                if (currentTs >= sliderMax) {
+                    currentTs = sliderMin;
+                } else {
+                    currentTs = Math.min(sliderMax, currentTs + playStep);
+                }
+                document.getElementById("time-slider").value = currentTs;
+                applyTime();
+            }, 150);
         }
     </script>
 </body>

@@ -1,6 +1,6 @@
 # Generated artifacts
-outages.db
 docs/timeline.geojson
+report_*.md
 *.log
 
 # Python

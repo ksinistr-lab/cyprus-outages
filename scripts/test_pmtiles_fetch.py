@@ -6,7 +6,7 @@ Replicates the browser library's algorithm step by step:
   1. fetch header + root dir   (Range GET bytes 0-16383)
   2. compute Hilbert-curve tile id for (z, x, y)
   3. binary-search directory records (4-pass delta varint layout)
-  4. descend leaf dirs (gzip) / fetch tile content (gzip)
+  4. descend leaf dirs / fetch tile content (honoring header compression)
   5. validate the MVT protobuf (layer names)
 
 All requests go through the dev server with HTTP Range (206) support,
@@ -18,6 +18,8 @@ Usage:
 
 Standard library only. Python 3.11+.
 """
+
+from __future__ import annotations
 
 import argparse
 import gzip
@@ -35,15 +37,27 @@ TZ_VALUES = [
 ]
 
 
-def range_fetch(url, start, length):
-    """Fetch exactly `length` bytes starting at `start` (pmtiles.js getBytes)."""
+def decompress_pmtiles(data: bytes, comp_type: int) -> bytes:
+    """Decompress PMTiles bytes according to header compression enum (1=none, 2=gzip)."""
+    if comp_type == 1:
+        return data
+    if comp_type == 2:
+        return gzip.decompress(data)
+    raise ValueError(f"Unsupported PMTiles compression: {comp_type}")
+
+
+def range_fetch(url: str, start: int, length: int, allow_short: bool = False) -> bytes:
+    """Fetch `length` bytes starting at `start` (pmtiles.js getBytes)."""
     req = urllib.request.Request(
         url, headers={"Range": f"bytes={start}-{start + length - 1}"}
     )
     with urllib.request.urlopen(req) as resp:
         assert resp.status == 206, f"expected 206, got {resp.status}"
         data = resp.read()
-    assert len(data) == length, f"expected {length} bytes, got {len(data)}"
+    if allow_short:
+        assert 0 < len(data) <= length, f"expected <= {length} bytes, got {len(data)}"
+    else:
+        assert len(data) == length, f"expected {length} bytes, got {len(data)}"
     return data
 
 
@@ -190,7 +204,7 @@ def main():
     print(f"Archive: {args.url}")
 
     # 1. header + root (pmtiles.js fetches bytes 0-16383)
-    head = range_fetch(args.url, 0, 16384)
+    head = range_fetch(args.url, 0, 16384, allow_short=True)
     magic = head[0:7]
     assert magic == b"PMTiles", f"bad magic {magic!r}"
     spec_version = head[7]
@@ -215,7 +229,7 @@ def main():
     content = None
     for depth in range(4):
         raw = range_fetch(args.url, dir_offset, dir_length)
-        directory = deserialize_index(gzip.decompress(raw))
+        directory = deserialize_index(decompress_pmtiles(raw, internal_compression))
         entry = find_tile(directory, tile_id)
         if entry is None:
             print(f"  depth {depth}: tile not found in directory "
@@ -233,14 +247,14 @@ def main():
         print("  maximum directory depth exceeded")
         sys.exit(1)
 
-    # 3. decompress tile content (gzip) and validate MVT
-    mvt = gzip.decompress(content)
+    # 3. decompress tile content and validate MVT
+    mvt = decompress_pmtiles(content, tile_compression)
     layer_names = parse_mvt_layers(mvt)
-    print(f"  tile content: {len(content):,} bytes gzipped -> "
+    print(f"  tile content: {len(content):,} bytes -> "
           f"{len(mvt):,} bytes MVT")
     print(f"  MVT layers: {layer_names[:10]}")
     assert layer_names, "no MVT layers parsed"
-    assert any(l in layer_names for l in ("earth", "water", "transportation")), \
+    assert any(layer in layer_names for layer in ("earth", "water", "roads")), \
         f"unexpected layers: {layer_names}"
 
     print("\n✓ pmtiles v3 lookup over HTTP Range requests: ALL OK")

@@ -1,18 +1,29 @@
 name: Scrape Cyprus Power Outages
 
 on:
-  push:
   workflow_dispatch:
   schedule:
-    # Run every 30 minutes at :00, :30 (not on the hour - polite etiquette)
-    - cron: '0,30 * * * *'
+    # Run every 30 minutes off the hour (:13, :43 - polite scraping etiquette)
+    - cron: '13,43 * * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: scrape-outages
+  cancel-in-progress: false
 
 jobs:
   scrape:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout scraper files
         uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            outages.json
+            scripts/scrape.py
+          sparse-checkout-cone-mode: false
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -23,9 +34,10 @@ jobs:
         run: |
           # -f : treat HTTP 4xx/5xx as an error (no error page saved as data)
           # -L : follow redirects
-          # --max-time : hard cap so a hung site can't stall the workflow
-          # --retry    : be tolerant of transient network blips
-          curl -fsL --max-time 60 --retry 2 \
+          # --connect-timeout / --max-time : cap hung connections
+          # --retry / --retry-delay        : tolerate transient network blips
+          curl -fsL --connect-timeout 15 --max-time 60 --retry 2 --retry-delay 5 \
+            -A "cyprus-outages-monitor/1.0 (+https://github.com/ksinistr-lab/cyprus-outages)" \
             "https://www.eac.com.cy/en/distribution/faults/" \
             -o /tmp/eac_page.html
 
@@ -38,14 +50,14 @@ jobs:
         run: |
           git config user.name "Outage Bot"
           git config user.email "actions@users.noreply.github.com"
-          git add -A
-          
+          git add outages.json
+
           count=$(jq length outages.json 2>/dev/null || echo 0)
           timestamp=$(date -u '+%Y-%m-%d %H:%M:%S UTC')
-          
+
           if git diff --staged --quiet; then
             echo "No changes to commit"
           else
             git commit -m "Outages: ${count} active interruptions (${timestamp})"
-            git push
+            git push || (git pull --rebase && git push)
           fi

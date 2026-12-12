@@ -39,8 +39,11 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Run tests
+        run: python3 -m unittest discover -s tests -v
+
       - name: Export GeoJSON
-        run: python scripts/export_geojson.py
+        run: python3 scripts/export_geojson.py
 
       - name: Setup GitHub Pages
         uses: actions/configure-pages@v5

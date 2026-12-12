@@ -1,27 +1,38 @@
 # Cyprus Power Outages Monitor
 
-> Real-time monitoring of power outages in Cyprus using Git Scraping methodology
+> Real-time and historical monitoring of power outages in Cyprus using the Git Scraping methodology
 
 [![Scrape Power Outages](https://github.com/ksinistr-lab/cyprus-outages/actions/workflows/scrape.yml/badge.svg)](https://github.com/ksinistr-lab/cyprus-outages/actions/workflows/scrape.yml)
+[![Build and Deploy Outages Map](https://github.com/ksinistr-lab/cyprus-outages/actions/workflows/build-map.yml/badge.svg)](https://github.com/ksinistr-lab/cyprus-outages/actions/workflows/build-map.yml)
 
 ## Overview
 
-This project automatically monitors and tracks power outages across Cyprus by scraping data from the [Cyprus Electricity Authority (EAC)](https://www.eac.com.cy/en/distribution/faults/) website. It uses the **Git Scraping** technique pioneered by [Simon Wilson](https://simonwillison.net/2020/Oct/9/git-scraping/).
+This project automatically monitors, archives, and visualizes power outages across Cyprus by scraping public data from the [Cyprus Electricity Authority (EAC)](https://www.eac.com.cy/en/distribution/faults/) website. It uses the **Git Scraping** technique pioneered by [Simon Willison](https://simonwillison.net/2020/Oct/9/git-scraping/), paired with a static interactive timeline map published on GitHub Pages.
 
 ## How It Works
 
-1. **Every 30 minutes**, GitHub Actions fetches current outage data from EAC
-2. **Saves the data** as `outages.json` in the repository
-3. **Commits changes** to Git history if data has changed
-4. **Git history** becomes a time-series database of outage information
+1. **Every 30 minutes (`:13` and `:43`)**, GitHub Actions fetches the latest EAC faults page and validates it strictly via `scripts/scrape.py`
+2. **Saves the snapshot** as `outages.json` (only if the page parsed cleanly and data changed)
+3. **Commits changes** to Git history, turning the repository into an auditable time-series database
+4. **Daily at `06:00 UTC`** (and on map code updates), `scripts/export_geojson.py` compiles the git history into `docs/timeline.geojson` and deploys the interactive map to GitHub Pages
 
 ### Why Git Scraping?
 
-- ✅ **Free** - GitHub Actions has generous limits for public repositories
-- ✅ **Simple** - Everything in one YAML workflow file
-- ✅ **Historical** - Every commit = a snapshot in time
-- ✅ **Queryable** - Use `git show` to see historical states
-- ✅ **Transparent** - All data is publicly available
+- **Free** - GitHub Actions minutes are unlimited for public repositories
+- **Simple** - Standard-library Python scripts and declarative workflows
+- **Historical** - Every commit is an immutable snapshot in time
+- **Queryable** - Inspect any historical state via `git show`
+- **Transparent** - All scraped snapshots and map sources are publicly available
+
+## Interactive Outages Map
+
+Live map: [https://ksinistr-lab.github.io/cyprus-outages/](https://ksinistr-lab.github.io/cyprus-outages/)
+
+- Built with **MapLibre GL JS v4** and a self-hosted **Protomaps (`docs/cyprus.pmtiles`)** vector basemap
+- Interactive timeline slider with time-window presets (`All`, `24h`, `7d`, `30d`), playback speed controls (`10m`–`6h`), and multi-outage location popups in `Asia/Nicosia` time
+- Geocodes both Greek and English EAC location names against an OSM-derived Cyprus gazetteer (`data/locations.json`)
+
+See [MAP_SETUP.md](MAP_SETUP.md) for basemap extraction, GitHub Pages setup, and deployment details.
 
 ## Data Source
 
@@ -29,7 +40,7 @@ This project automatically monitors and tracks power outages across Cyprus by sc
 
 **Organization**: Cyprus Electricity Authority (EAC)
 
-**Coverage**: All 5 districts of Cyprus
+**Coverage**: All 5 districts of the Republic of Cyprus
 - Lefkosia (Nicosia)
 - Lemesos (Limassol)
 - Larnaka (Larnaca)
@@ -38,15 +49,31 @@ This project automatically monitors and tracks power outages across Cyprus by sc
 
 ## Repository Structure
 
-```
+```text
 .
 ├── .github/
 │   └── workflows/
-│       └── scrape.yml      # GitHub Actions workflow
-├── outages.json           # Current outage data (auto-generated)
-├── analyze.py             # Analysis script
-├── README.md              # This file
-└── LICENSE                # MIT License
+│       ├── scrape.yml           # Scheduled EAC scraper (:13, :43)
+│       ├── build-map.yml        # Daily GeoJSON export & GitHub Pages deploy
+│       └── test.yml             # Unit tests on push & pull requests
+├── data/
+│   └── locations.json           # Cyprus OSM gazetteer (districts & 880+ places)
+├── docs/
+│   ├── cyprus.pmtiles           # Cyprus vector basemap (Protomaps)
+│   └── index.html               # Interactive MapLibre GL JS timeline viewer
+├── scripts/
+│   ├── scrape.py                # Strict EAC HTML parser & validator
+│   ├── export_geojson.py        # Git history -> docs/timeline.geojson exporter
+│   ├── extract_locations.py     # Gazetteer extractor from cyprus.pmtiles
+│   ├── extract_basemap.sh       # Protomaps regional PMTiles extractor
+│   ├── dev_server.py            # Local static server with HTTP Range (206) support
+│   └── test_pmtiles_fetch.py    # Headless PMTiles Range-request verifier
+├── tests/                       # Python stdlib unittest suite
+├── analyze.py                   # CLI snapshot & commit-history analyzer
+├── outages.json                 # Current outage snapshot (auto-updated)
+├── MAP_SETUP.md                 # Map setup and deployment guide
+├── README.md                    # This file
+└── LICENSE                      # MIT License
 ```
 
 ## Usage
@@ -54,180 +81,121 @@ This project automatically monitors and tracks power outages across Cyprus by sc
 ### View Current Outages
 
 ```bash
-# Clone the repository
 git clone https://github.com/ksinistr-lab/cyprus-outages.git
 cd cyprus-outages
 
-# View current data
 cat outages.json | jq '.'
 ```
 
 ### Analyze Outages
 
 ```bash
-# Run analysis
+# Summary of current outages
 python3 analyze.py
 
-# Generate detailed report
+# Summary + git history report saved to report_<timestamp>.md
 python3 analyze.py --report
+```
+
+### Preview the Interactive Map Locally
+
+```bash
+# 1. Build docs/timeline.geojson from git history
+python3 scripts/export_geojson.py
+
+# 2. Start the Range-capable local dev server
+python3 scripts/dev_server.py --directory docs --port 8000
+
+# 3. Open http://127.0.0.1:8000/ in your browser
+```
+
+### Run Tests
+
+```bash
+python3 -m unittest discover -s tests -v
 ```
 
 ### Query Git History
 
 ```bash
-# View all commits
+# View commits touching outages.json
 git log --oneline outages.json
 
 # See outage count from a specific commit
 git show <commit-hash>:outages.json | jq length
-
-# Compare two points in time
-git show commit1:outages.json > before.json
-git show commit2:outages.json > after.json
-```
-
-### Analyze by Province
-
-```bash
-# Count outages by province
-jq 'group_by(.provinceEn) | map({province: .[0].provinceEn, count: length}) | sort_by(-.count)' outages.json
-
-# Count by district (village)
-jq 'group_by(.villageEn) | map({village: .[0].villageEn, count: length}) | sort_by(-.count) | .[:10]' outages.json
 ```
 
 ## Data Format
 
-Each outage record contains:
+Each record in `outages.json` preserves EAC's bilingual metadata and normalized timestamps:
 
 | Field | Description |
 |-------|-------------|
-| `status` | Status (e.g., "Active") |
-| `category` | "Fault" or "Scheduled Interruption" |
-| `provinceEn` | Province name in English |
-| `villageEn` | Village name in English |
-| `expectedRecoveryTime` | Expected restoration time |
-| `startingDateTime` | When the outage started |
+| `status` | Status (typically `"Active"`) |
+| `category` | `"Fault"` or `"Scheduled Interruption"` |
+| `provinceEn` / `provinceEl` | District name in English / Greek |
+| `villageEn` / `villageEl` | Municipality or village name in English / Greek |
+| `areaEn` / `areaEl` | Sub-area (or `"-"`) |
+| `sectionEn` / `sectionEl` | Street/locality section (or `"-"`) |
+| `startingDateTime` | Start timestamp (local `DD/MM/YYYY h:mm am/pm`) |
+| `startingDateTimeRaw` | ISO-like local timestamp (`YYYY-MM-DD HH:MM:SS`, `Asia/Nicosia`) |
+| `expectedRecoveryTime` | Expected restoration time or `"Under assessment"` |
+| `expectedRecoveryTimeDisplay` | Display restoration string |
+| `recoveryHours` | Estimated duration in hours (string) |
+| `locationCombinedText` / `locationDisplayText` | Combined location label |
 
 Example:
 ```json
 {
+  "areaEl": "-",
+  "areaEn": "-",
+  "category": "Scheduled Interruption",
+  "expectedRecoveryTime": "12/12/2026 5:00 pm",
+  "expectedRecoveryTimeDisplay": "12/12/2026 5:00 pm",
+  "locationCombinedText": "Larnaka, Leivadia, Village center",
+  "locationDisplayText": "Larnaka, Leivadia, Village center",
+  "provinceEl": "Λάρνακα",
+  "provinceEn": "Larnaka",
+  "recoveryHours": "10",
+  "sectionEl": "Κεντρο του χωριου",
+  "sectionEn": "Village center",
+  "startingDateTime": "12/12/2026 7:00 am",
+  "startingDateTimeRaw": "2026-12-12 07:00:00",
   "status": "Active",
-  "category": "Fault",
-  "provinceEn": "Lefkosia",
-  "villageEn": "Nicosia Center",
-  "expectedRecoveryTime": "12/12/2026 18:30",
-  "startingDateTime": "12/12/2026 14:00"
+  "villageEl": "Λιβάδια Λάρνακας",
+  "villageEn": "Leivadia"
 }
 ```
 
 ## Workflow Schedule
 
-- **Frequency**: Every 30 minutes (:00, :30)
-- **Why not on the hour**: Following Simon Wilson's "polite scraping" etiquette
-- **Monthly action minutes**: ~1,440 minutes (65% of free tier limit)
-
-## Extending the Project
-
-### Option 1: Email Notifications
-
-Add to `.github/workflows/scrape.yml`:
-
-```yaml
-- name: Send notification
-  run: |
-    count=$(jq length outages.json)
-    if [ $count -gt 10 ]; then
-      curl -X POST https://api.sendgrid.com/v3/mail/send \
-        -H "Authorization: Bearer $SENDGRID_API_KEY" \
-        -H "Content-Type: application/json" \
-        -d "{\"personalizations\":[{\"to\":[{\"email\":\"you@example.com\"}]}],\"from\":\"...\",\"subject\":\"Power Outages\"}"
-    fi
-```
-
-### Option 2: CSV Export
-
-Add to workflow:
-
-```yaml
-- name: Export CSV
-  run: |
-    python3 -c "
-import json
-import csv
-
-with open('outages.json') as f:
-    data = json.load(f)
-
-with open('outages.csv', 'w', newline='') as f:
-    writer = csv.DictWriter(f, fieldnames=data[0].keys())
-    writer.writeheader()
-    writer.writerows(data)
-"
-```
-
-### Option 3: Datasette Dashboard
-
-```bash
-pip install datasette
-datasette outages.json --port 8001
-```
-
-### Option 4: Telegram Bot
-
-```python
-import requests
-
-def send_telegram(message):
-    url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
-    requests.post(url, json={
-        'chat_id': CHAT_ID,
-        'text': message
-    })
-
-# Send alert if outages > threshold
-count = len(data)
-if count > 15:
-    send_telegram(f"⚡ Cyprus Alert: {count} active power outages!")
-```
+- **Scrape (`scrape.yml`)**: Every 30 minutes off the hour (`:13`, `:43` UTC) following polite scraping etiquette, with sparse checkout and fail-closed validation
+- **Map Build & Deploy (`build-map.yml`)**: Daily at `06:00 UTC`, plus automatically on pushes touching `docs/**`, `scripts/**`, or `data/locations.json`, and via manual `workflow_dispatch`
+- **Tests (`test.yml`)**: Runs the stdlib `unittest` suite on pushes and pull requests
+- **Quota**: Public repositories receive unlimited GitHub Actions minutes
 
 ## Important Notes
 
-1. **Ethics**: Follow scraping etiquette - avoid peak hours, be polite
+1. **Ethics**: Follow scraping etiquette — avoid hitting endpoints on the hour, identify with a User-Agent, and respect timeouts
 2. **Legality**: All data is public, no authentication required
-3. **Reliability**: Site may be unavailable - add error handling
-4. **License**: EAC data belongs to them, code is MIT licensed
+3. **Reliability**: Parsing is fail-closed so an upstream outage/HTML error page never overwrites `outages.json` with an empty array
+4. **License**: EAC data belongs to EAC; repository code is MIT licensed
 
 ## Related Resources
 
-- [Git Scraping Method by Simon Wilson](https://simonwillison.net/2020/Oct/9/git-scraping/)
-- [Git Scraping GitHub Topics](https://github.com/topics/git-scraping)
+- [Git Scraping Method by Simon Willison](https://simonwillison.net/2020/Oct/9/git-scraping/)
 - [EAC Outages Page](https://www.eac.com.cy/en/distribution/faults/)
-- [git-history Tool](https://github.com/simonw/git-history)
-- [Datasette](https://datasette.io/)
-
-## Contributing
-
-Contributions welcome! Feel free to:
-- Add new analysis features
-- Create visualization dashboards
-- Add notification channels
-- Improve error handling
+- [MapLibre GL JS](https://maplibre.org/)
+- [Protomaps / PMTiles](https://docs.protomaps.com/)
 
 ## License
 
-This project is licensed under the MIT License - see the LICENSE file for details.
+This project is licensed under the MIT License — see [LICENSE](LICENSE) for details.
 
 **Note**: The data collected belongs to the Cyprus Electricity Authority (EAC). This project is for educational and informational purposes only.
 
 ## Acknowledgments
 
-- [Simon Wilson](https://simonwillison.net/) for the Git Scraping methodology
+- [Simon Willison](https://simonwillison.net/) for the Git Scraping methodology
 - [Cyprus Electricity Authority](https://www.eac.com.cy/) for providing public outage data
-- [GitHub Actions](https://github.com/features/actions) for the free hosting infrastructure
-
----
-
-**Built with ❤️ for Cyprus**
-
-
+- [OpenStreetMap](https://www.openstreetmap.org/) & [Protomaps](https://protomaps.com/) for basemap and settlement data
