@@ -230,10 +230,16 @@
          * 3. Map setup once the vector source is ready.
          * ------------------------------------------------------------------ */
         map.on("load", () => {
-            /* Restrict navigation to the bounds of the protomaps source. */
+            /*
+             * The tile source is clipped to the Cyprus bbox, but we give the
+             * map a wider panning area (a generous ocean margin) so the user
+             * can center e.g. Paphos or drift into the sea to read nearby
+             * labels. The data coverage is unaffected - outages still only
+             * ever appear on land where the tiles exist.
+             */
             map.setMaxBounds([
-                [32.2, 34.5],   /* southwest: min_lon, min_lat */
-                [34.7, 35.8]    /* northeast:  max_lon, max_lat */
+                [31.5, 34.0],   /* southwest: min_lon, min_lat */
+                [35.4, 36.3]    /* northeast:  max_lon, max_lat */
             ]);
 
             /* Fetch the pre-built timeline (single frontend fetch, per spec). */
