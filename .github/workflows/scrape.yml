@@ -24,21 +24,21 @@ jobs:
           curl -sL "https://www.eac.com.cy/en/distribution/faults/" -o /tmp/eac_page.html
 
           python3 -c "
-import re
-import json
-import sys
+          import re
+          import json
+          import sys
 
-with open('/tmp/eac_page.html', 'r', encoding='utf-8') as f:
-    content = f.read()
+          with open('/tmp/eac_page.html', 'r', encoding='utf-8') as f:
+              content = f.read()
 
-match = re.search(r'const faults = (\[.*?\]);', content, re.DOTALL)
-if match:
-    faults_json = match.group(1)
-    faults = json.loads(faults_json)
-    print(json.dumps(faults, indent=2, ensure_ascii=False))
-else:
-    print('[]')
-" > outages.json
+          match = re.search(r'const faults = (\[.*?\]);', content, re.DOTALL)
+          if match:
+              faults_json = match.group(1)
+              faults = json.loads(faults_json)
+              print(json.dumps(faults, indent=2, ensure_ascii=False))
+          else:
+              print('[]')
+          " > outages.json
 
       - name: Commit and push if changed
         run: |
