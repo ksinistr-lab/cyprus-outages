@@ -312,6 +312,22 @@
             color: #9ca3af;
             font-weight: 500;
         }
+        .area-temp {
+            font-size: 11px;
+            font-weight: 600;
+            color: #0369a1;
+            background: #e0f2fe;
+            padding: 1px 5px;
+            border-radius: 4px;
+            margin-left: 6px;
+            font-variant-numeric: tabular-nums;
+            flex-shrink: 0;
+        }
+        .temp-inline {
+            color: #0369a1;
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+        }
         .bar-track {
             width: 100%;
             height: 4px;
@@ -361,14 +377,14 @@
         }
         #sparkline {
             width: 100%;
-            height: 36px;
+            height: 46px;
             display: block;
             cursor: pointer;
             touch-action: none;
         }
         #spark-tooltip {
             position: absolute;
-            bottom: 62px;
+            bottom: 72px;
             transform: translateX(-50%);
             background: rgba(17, 24, 39, 0.92);
             color: #fff;
@@ -435,6 +451,25 @@
             color: #222;
             font-size: 13px;
             cursor: pointer;
+        }
+        .temp-toggle {
+            height: 34px;
+            padding: 0 9px;
+            border-radius: 6px;
+            border: 1px solid #0284c7;
+            background: #e0f2fe;
+            color: #0369a1;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .temp-toggle.off {
+            border-color: #d1d5db;
+            background: #f3f4f6;
+            color: #6b7280;
+        }
+        .temp-toggle[hidden] {
+            display: none;
         }
         #loading {
             position: absolute;
@@ -554,9 +589,10 @@
             <option value="7200">2h</option>
             <option value="21600">6h</option>
         </select>
+        <button id="toggle-temp" class="temp-toggle active" type="button" aria-pressed="true" title="Toggle air temperature curve" hidden>&deg;C</button>
         <div class="scrubber-wrap">
             <div id="spark-tooltip" hidden></div>
-            <canvas id="sparkline" height="36" aria-label="Outage activity over time"></canvas>
+            <canvas id="sparkline" height="46" aria-label="Outage activity over time"></canvas>
             <input type="range" id="time-slider" min="0" max="0" value="0" step="1" aria-label="Outage timeline">
         </div>
         <button id="jump-latest" class="timeline-btn" type="button" aria-label="Jump to latest" title="Jump to latest">Latest</button>
@@ -714,6 +750,65 @@
         let lastCanvasWidth = 0;
         let draggingSpark = false;
 
+        let weatherData = null;
+        let showTemp = true;
+
+        function hasWeatherData() {
+            return Boolean(
+                weatherData &&
+                Array.isArray(weatherData.cyprus_avg) &&
+                weatherData.cyprus_avg.some(v => Number.isFinite(v))
+            );
+        }
+
+        function getTempSeries(districtId) {
+            if (!weatherData) return null;
+            if (districtId && weatherData.districts && Array.isArray(weatherData.districts[districtId])) {
+                return weatherData.districts[districtId];
+            }
+            return Array.isArray(weatherData.cyprus_avg) ? weatherData.cyprus_avg : null;
+        }
+
+        function getTempAt(ts, districtId) {
+            if (!weatherData || !Number.isFinite(weatherData.start_ts)) return null;
+            const series = getTempSeries(districtId);
+            if (!series || !series.length) return null;
+            const step = weatherData.step_sec || 3600;
+            const pos = (ts - weatherData.start_ts) / step;
+            if (pos < -0.5 || pos > series.length - 0.5) return null;
+            const i0 = Math.max(0, Math.min(series.length - 1, Math.floor(pos)));
+            const i1 = Math.max(0, Math.min(series.length - 1, Math.ceil(pos)));
+            const v0 = series[i0];
+            const v1 = series[i1];
+            if (Number.isFinite(v0) && Number.isFinite(v1)) {
+                if (i0 === i1) return v0;
+                const frac = Math.max(0, Math.min(1, pos - i0));
+                return v0 + (v1 - v0) * frac;
+            }
+            if (Number.isFinite(v0)) return v0;
+            if (Number.isFinite(v1)) return v1;
+            return null;
+        }
+
+        function getTempRange(minTs, maxTs, districtId) {
+            if (!weatherData || !Number.isFinite(weatherData.start_ts)) return null;
+            const series = getTempSeries(districtId);
+            if (!series || !series.length) return null;
+            const step = weatherData.step_sec || 3600;
+            const startIdx = Math.max(0, Math.floor((minTs - weatherData.start_ts) / step));
+            const endIdx = Math.min(series.length - 1, Math.ceil((maxTs - weatherData.start_ts) / step));
+            let minV = Infinity;
+            let maxV = -Infinity;
+            for (let i = startIdx; i <= endIdx; i++) {
+                const v = series[i];
+                if (Number.isFinite(v)) {
+                    if (v < minV) minV = v;
+                    if (v > maxV) maxV = v;
+                }
+            }
+            return Number.isFinite(minV) ? { min: minV, max: maxV } : null;
+        }
+
         function formatTs(ts) {
             return new Date(ts * 1000).toLocaleString("en-GB", {
                 timeZone: TIMEZONE,
@@ -762,6 +857,7 @@
                 })
                 .then(geojson => {
                     features = Array.isArray(geojson.features) ? geojson.features : [];
+                    weatherData = geojson.weather || null;
                     const metaLatest = geojson.metadata && Number.isFinite(geojson.metadata.latest_commit_ts)
                         ? geojson.metadata.latest_commit_ts
                         : null;
@@ -987,8 +1083,13 @@
             schedBtn.classList.toggle("off", !showScheduled);
             schedBtn.setAttribute("aria-pressed", String(showScheduled));
 
-            /* Sync clear district chip */
+            /* Sync clear district chip & temperature toggle */
             document.getElementById("clear-district").hidden = !selectedDistrict;
+            const tempBtn = document.getElementById("toggle-temp");
+            if (tempBtn) {
+                tempBtn.classList.toggle("off", !showTemp);
+                tempBtn.setAttribute("aria-pressed", String(showTemp));
+            }
 
             /* Update MapLibre layers */
             if (viewMode !== lastAppliedMode) {
@@ -1019,13 +1120,31 @@
             /* Update bottom labels */
             const visibleFeatures = features.filter(f => isFeatureInView(f, false));
             const visibleCount = visibleFeatures.length;
+            const tempEnabled = showTemp && hasWeatherData();
+            const timeLabelEl = document.getElementById("time-label");
             if (viewMode === "heatmap") {
-                document.getElementById("time-label").textContent =
-                    formatShortTs(sliderMin) + " – " + formatShortTs(sliderMax);
+                const winText = escapeHtml(formatShortTs(sliderMin) + " – " + formatShortTs(sliderMax));
+                let tempHtml = "";
+                if (tempEnabled) {
+                    const rng = getTempRange(sliderMin, sliderMax, selectedDistrict);
+                    if (rng) {
+                        tempHtml = " <span class='temp-inline'>&middot; " +
+                            Math.round(rng.min) + "&deg;&ndash;" + Math.round(rng.max) + "&deg;C</span>";
+                    }
+                }
+                timeLabelEl.innerHTML = winText + tempHtml;
                 document.getElementById("count-label").innerHTML =
                     "<strong>" + visibleCount + "</strong> outages in window";
             } else {
-                document.getElementById("time-label").textContent = formatTs(currentTs);
+                const timeText = escapeHtml(formatTs(currentTs));
+                let tempHtml = "";
+                if (tempEnabled) {
+                    const curTemp = getTempAt(currentTs, selectedDistrict);
+                    if (curTemp !== null) {
+                        tempHtml = " <span class='temp-inline'>&middot; " + curTemp.toFixed(1) + "&deg;C</span>";
+                    }
+                }
+                timeLabelEl.innerHTML = timeText + tempHtml;
                 document.getElementById("count-label").innerHTML =
                     "<strong>" + visibleCount + "</strong> active outages";
             }
@@ -1086,15 +1205,30 @@
                 };
             }).sort((a, b) => (b.total - a.total) || a.label.localeCompare(b.label));
 
+            const tempEnabled = showTemp && hasWeatherData();
             const maxTotal = Math.max(1, ...rows.map(r => r.total));
             let html = "";
             for (const row of rows) {
                 const isSel = selectedDistrict === row.id;
                 const faultPct = (row.fault / maxTotal) * 100;
                 const schedPct = (row.sched / maxTotal) * 100;
+                let tempBadge = "";
+                if (tempEnabled) {
+                    if (viewMode === "heatmap") {
+                        const rng = getTempRange(sliderMin, sliderMax, row.id);
+                        if (rng) {
+                            tempBadge = "<span class='area-temp'>" + Math.round(rng.min) + "&deg;&ndash;" + Math.round(rng.max) + "&deg;C</span>";
+                        }
+                    } else {
+                        const t = getTempAt(currentTs, row.id);
+                        if (t !== null) {
+                            tempBadge = "<span class='area-temp'>" + Math.round(t) + "&deg;C</span>";
+                        }
+                    }
+                }
                 html += "<button type='button' class='area-row" + (isSel ? " selected" : "") + "' data-district='" + escapeHtml(row.id) + "'>" +
                     "<div class='area-row-top'>" +
-                    "<span class='area-name'>" + escapeHtml(row.label) + "</span>" +
+                    "<span class='area-name'>" + escapeHtml(row.label) + tempBadge + "</span>" +
                     "<span class='area-count" + (row.total === 0 ? " zero" : "") + "'>" + row.total + "</span>" +
                     "</div>" +
                     "<div class='bar-track'>" +
@@ -1252,7 +1386,7 @@
             if (rect.width <= 0) return;
 
             const cssW = rect.width;
-            const cssH = rect.height || 36;
+            const cssH = rect.height || 46;
             const dpr = window.devicePixelRatio || 1;
             const targetW = Math.round(cssW * dpr);
             const targetH = Math.round(cssH * dpr);
@@ -1267,7 +1401,7 @@
 
             if (!sparkBins.length) return;
 
-            const padTop = 4;
+            const padTop = 5;
             const padBottom = 2;
             const plotH = Math.max(4, cssH - padTop - padBottom);
             const maxVal = Math.max(1, ...sparkBins.map(b => b.fault + b.scheduled));
@@ -1312,6 +1446,84 @@
                 }
             }
 
+            /* Overlay air temperature curve if available & enabled */
+            let tempMin = Infinity;
+            let tempMax = -Infinity;
+            const tempPts = [];
+            if (showTemp && hasWeatherData()) {
+                for (let i = 0; i < n; i++) {
+                    const b = sparkBins[i];
+                    const midTs = (b.start + b.end) / 2;
+                    const t = getTempAt(midTs, selectedDistrict);
+                    if (Number.isFinite(t)) {
+                        if (t < tempMin) tempMin = t;
+                        if (t > tempMax) tempMax = t;
+                    }
+                    tempPts.push({ x: (i + 0.5) * slotW, t: t });
+                }
+                if (Number.isFinite(tempMin) && Number.isFinite(tempMax)) {
+                    const rawMin = tempMin;
+                    const rawMax = tempMax;
+                    if (tempMax - tempMin < 2) {
+                        const mid = (tempMin + tempMax) / 2;
+                        tempMin = mid - 1;
+                        tempMax = mid + 1;
+                    }
+                    const yTop = padTop + 2;
+                    const yBot = cssH - padBottom - 2;
+                    const mapTempY = (v) => yBot - ((v - tempMin) / (tempMax - tempMin)) * (yBot - yTop);
+
+                    const tracePolyline = () => {
+                        let started = false;
+                        ctx.beginPath();
+                        for (const pt of tempPts) {
+                            if (!Number.isFinite(pt.t)) {
+                                started = false;
+                                continue;
+                            }
+                            const py = mapTempY(pt.t);
+                            if (!started) {
+                                ctx.moveTo(pt.x, py);
+                                started = true;
+                            } else {
+                                ctx.lineTo(pt.x, py);
+                            }
+                        }
+                    };
+
+                    ctx.save();
+                    ctx.lineJoin = "round";
+                    ctx.lineCap = "round";
+                    tracePolyline();
+                    ctx.strokeStyle = "rgba(255, 255, 255, 0.88)";
+                    ctx.lineWidth = 3.2;
+                    ctx.stroke();
+
+                    tracePolyline();
+                    ctx.strokeStyle = "#0284c7";
+                    ctx.lineWidth = 1.8;
+                    ctx.stroke();
+
+                    /* Compact right-edge min/max °C labels */
+                    ctx.font = "600 9.5px system-ui, -apple-system, sans-serif";
+                    ctx.textAlign = "right";
+                    ctx.lineWidth = 2.5;
+                    ctx.strokeStyle = "rgba(255, 255, 255, 0.9)";
+                    ctx.fillStyle = "#0369a1";
+
+                    ctx.textBaseline = "top";
+                    const maxLabel = Math.round(rawMax) + "°";
+                    ctx.strokeText(maxLabel, cssW - 2, 1);
+                    ctx.fillText(maxLabel, cssW - 2, 1);
+
+                    ctx.textBaseline = "bottom";
+                    const minLabel = Math.round(rawMin) + "°";
+                    ctx.strokeText(minLabel, cssW - 2, cssH - 2);
+                    ctx.fillText(minLabel, cssW - 2, cssH - 2);
+                    ctx.restore();
+                }
+            }
+
             if (viewMode === "timeline") {
                 const px = Math.max(1.5, Math.min(cssW - 1.5, playRatio * cssW));
                 ctx.fillStyle = "#111827";
@@ -1319,6 +1531,24 @@
                 ctx.beginPath();
                 ctx.arc(px, 3.5, 3, 0, Math.PI * 2);
                 ctx.fill();
+
+                if (showTemp && hasWeatherData() && Number.isFinite(tempMin) && Number.isFinite(tempMax)) {
+                    const curT = getTempAt(currentTs, selectedDistrict);
+                    if (Number.isFinite(curT)) {
+                        const yTop = padTop + 2;
+                        const yBot = cssH - padBottom - 2;
+                        const cy = yBot - ((curT - tempMin) / (tempMax - tempMin)) * (yBot - yTop);
+                        ctx.save();
+                        ctx.beginPath();
+                        ctx.arc(px, cy, 3.2, 0, Math.PI * 2);
+                        ctx.fillStyle = "#0284c7";
+                        ctx.fill();
+                        ctx.lineWidth = 1.5;
+                        ctx.strokeStyle = "#ffffff";
+                        ctx.stroke();
+                        ctx.restore();
+                    }
+                }
             }
         }
 
@@ -1354,7 +1584,14 @@
             const idx = Math.min(sparkBins.length - 1, Math.floor((relX / rect.width) * sparkBins.length));
             const bin = sparkBins[idx];
             const midTs = Math.round((bin.start + bin.end) / 2);
-            tooltip.textContent = formatShortTs(midTs) + " · Fault: " + bin.fault + ", Sched: " + bin.scheduled;
+            let tempPart = "";
+            if (showTemp && hasWeatherData()) {
+                const t = getTempAt(midTs, selectedDistrict);
+                if (t !== null) {
+                    tempPart = " · " + t.toFixed(1) + "°C";
+                }
+            }
+            tooltip.textContent = formatShortTs(midTs) + tempPart + " · Fault: " + bin.fault + ", Sched: " + bin.scheduled;
             tooltip.style.left = Math.max(70, Math.min(rect.width - 70, relX)) + "px";
             tooltip.hidden = false;
         }
@@ -1389,9 +1626,18 @@
             const slider = document.getElementById("time-slider");
             const rangeSelect = document.getElementById("range-select");
             const speedSelect = document.getElementById("speed-select");
+            const tempToggleBtn = document.getElementById("toggle-temp");
             const jumpLatestBtn = document.getElementById("jump-latest");
             const playPauseBtn = document.getElementById("play-pause");
             const sparkCanvas = document.getElementById("sparkline");
+
+            if (hasWeatherData()) {
+                tempToggleBtn.hidden = false;
+                tempToggleBtn.addEventListener("click", () => {
+                    showTemp = !showTemp;
+                    applyState();
+                });
+            }
 
             slider.min = sliderMin;
             slider.max = sliderMax;

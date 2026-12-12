@@ -26,7 +26,7 @@ import sys
 import tempfile
 import unicodedata
 from collections import defaultdict
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -361,12 +361,93 @@ def _read_git_blobs_batch(
     return contents
 
 
+def load_weather_series(weather_dir: Path, min_ts: int, max_ts: int) -> dict | None:
+    """Load hourly temperature series from data/weather/<YYYY>.json clipped to [min_ts, max_ts]."""
+    if not weather_dir.exists():
+        return None
+
+    step_sec = 3600
+    grid_start = ((min_ts // step_sec) - 1) * step_sec
+    grid_end = ((max_ts // step_sec) + 1) * step_sec
+
+    min_year = datetime.fromtimestamp(grid_start, tz=timezone.utc).year
+    max_year = datetime.fromtimestamp(grid_end, tz=timezone.utc).year
+
+    district_keys = list(PROVINCE_MAP.keys())
+    by_dist: dict[str, dict[int, float]] = {k: {} for k in district_keys}
+    avail_min: int | None = None
+    avail_max: int | None = None
+
+    for year in range(min_year, max_year + 1):
+        year_path = weather_dir / f"{year}.json"
+        if not year_path.exists():
+            continue
+        try:
+            raw = json.loads(year_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        raw_start = raw.get("start_ts")
+        raw_step = raw.get("step_sec", step_sec)
+        raw_districts = raw.get("districts") or {}
+        if not isinstance(raw_start, int) or not isinstance(raw_step, int) or raw_step <= 0:
+            continue
+
+        for dist_id in district_keys:
+            vals = raw_districts.get(dist_id)
+            if not isinstance(vals, list):
+                continue
+            for idx, val in enumerate(vals):
+                if val is None:
+                    continue
+                ts = raw_start + idx * raw_step
+                if grid_start <= ts <= grid_end:
+                    by_dist[dist_id][ts] = round(float(val), 1)
+                    if avail_min is None or ts < avail_min:
+                        avail_min = ts
+                    if avail_max is None or ts > avail_max:
+                        avail_max = ts
+
+    if avail_min is None or avail_max is None:
+        return None
+
+    clip_start = (avail_min // step_sec) * step_sec
+    clip_end = (avail_max // step_sec) * step_sec
+    n_steps = ((clip_end - clip_start) // step_sec) + 1
+
+    districts_out: dict[str, list[float | None]] = {
+        dist_id: [by_dist[dist_id].get(clip_start + i * step_sec) for i in range(n_steps)]
+        for dist_id in district_keys
+    }
+
+    cyprus_avg: list[float | None] = []
+    for i in range(n_steps):
+        vals = [
+            districts_out[dist_id][i]
+            for dist_id in district_keys
+            if districts_out[dist_id][i] is not None
+        ]
+        cyprus_avg.append(round(sum(vals) / len(vals), 1) if vals else None)
+
+    return {
+        "unit": "°C",
+        "step_sec": step_sec,
+        "start_ts": clip_start,
+        "districts": districts_out,
+        "cyprus_avg": cyprus_avg,
+    }
+
+
 def export_to_geojson(
-    data_path: str, locations: dict, repo_root: Path | None = None
+    data_path: str,
+    locations: dict,
+    repo_root: Path | None = None,
+    weather_dir: Path | None = None,
 ) -> dict | None:
     """Export outage history to GeoJSON from first-parent git history."""
     if repo_root is None:
         repo_root = Path(__file__).resolve().parent.parent
+    if weather_dir is None:
+        weather_dir = repo_root / "data" / "weather"
 
     try:
         result = subprocess.run(
@@ -505,7 +586,15 @@ def export_to_geojson(
 
     features.sort(key=lambda f: (f["properties"]["start_ts"], f["properties"]["id"]))
 
-    return {
+    if features:
+        t_min = min(f["properties"]["start_ts"] for f in features)
+        t_max = max(latest_commit_ts, max(f["properties"]["end_ts"] for f in features))
+    else:
+        t_min = latest_commit_ts
+        t_max = latest_commit_ts
+    weather = load_weather_series(weather_dir, t_min, t_max)
+
+    payload: dict = {
         "type": "FeatureCollection",
         "metadata": {
             "latest_commit_ts": latest_commit_ts,
@@ -514,6 +603,9 @@ def export_to_geojson(
         },
         "features": features,
     }
+    if weather is not None:
+        payload["weather"] = weather
+    return payload
 
 
 def _atomic_write_json(output_path: Path, payload: dict) -> None:

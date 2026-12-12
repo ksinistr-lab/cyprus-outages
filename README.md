@@ -30,7 +30,7 @@ Live map: [https://ksinistr-lab.github.io/cyprus-outages/](https://ksinistr-lab.
 
 - Built with **MapLibre GL JS v4** and a self-hosted **Protomaps (`docs/cyprus.pmtiles`)** vector basemap
 - Collapsible sidebar with **Cities** and **Villages** breakdown, stacked Fault/Scheduled bars, clickable category filters, and click-to-focus district navigation
-- **Timeline** & **Heatmap** modes with an interactive **activity sparkline histogram** over the time slider, window presets (`All`, `24h`, `7d`, `30d`), playback speed controls (`10m`–`6h`), and multi-outage popups in `Asia/Nicosia` time
+- **Timeline** & **Heatmap** modes with an interactive **activity sparkline histogram** + toggleable **air temperature curve (`°C`)** over the time slider, per-city `°C` badges, window presets (`All`, `24h`, `7d`, `30d`), playback speed controls (`10m`–`6h`), and multi-outage popups in `Asia/Nicosia` time
 - Geocodes both Greek and English EAC location names against an OSM-derived Cyprus gazetteer (`data/locations.json`)
 
 See [MAP_SETUP.md](MAP_SETUP.md) for basemap extraction, GitHub Pages setup, and deployment details.
@@ -55,16 +55,19 @@ See [MAP_SETUP.md](MAP_SETUP.md) for basemap extraction, GitHub Pages setup, and
 ├── .github/
 │   └── workflows/
 │       ├── scrape.yml           # Scheduled EAC scraper (:13, :43)
+│       ├── weather.yml          # Daily incremental Open-Meteo archive (05:30 UTC)
 │       ├── build-map.yml        # Daily GeoJSON export & GitHub Pages deploy
 │       └── test.yml             # Unit tests on push & pull requests
 ├── data/
-│   └── locations.json           # Cyprus OSM gazetteer (districts & 880+ places)
+│   ├── locations.json           # Cyprus OSM gazetteer (districts & 880+ places)
+│   └── weather/                 # Yearly-sharded hourly °C archives (e.g. 2026.json)
 ├── docs/
 │   ├── cyprus.pmtiles           # Cyprus vector basemap (Protomaps)
 │   └── index.html               # Interactive MapLibre GL JS timeline viewer
 ├── scripts/
 │   ├── scrape.py                # Strict EAC HTML parser & validator
-│   ├── export_geojson.py        # Git history -> docs/timeline.geojson exporter
+│   ├── fetch_weather.py         # Incremental Open-Meteo hourly temperature fetcher
+│   ├── export_geojson.py        # Git history + weather -> docs/timeline.geojson
 │   ├── extract_locations.py     # Gazetteer extractor from cyprus.pmtiles
 │   ├── extract_basemap.sh       # Protomaps regional PMTiles extractor
 │   ├── dev_server.py            # Local static server with HTTP Range (206) support
@@ -171,6 +174,7 @@ Example:
 ## Workflow Schedule
 
 - **Scrape (`scrape.yml`)**: Every 30 minutes off the hour (`:13`, `:43` UTC) following polite scraping etiquette, with sparse checkout and fail-closed validation
+- **Weather (`weather.yml`)**: Daily at `05:30 UTC` — incrementally fetches only the latest 24–48h of hourly district temperatures from Open-Meteo into `data/weather/<YYYY>.json`
 - **Map Build & Deploy (`build-map.yml`)**: Daily at `06:00 UTC`, plus automatically on pushes touching `docs/**`, `scripts/**`, or `data/locations.json`, and via manual `workflow_dispatch`
 - **Tests (`test.yml`)**: Runs the stdlib `unittest` suite on pushes and pull requests
 - **Quota**: Public repositories receive unlimited GitHub Actions minutes
@@ -188,6 +192,7 @@ Example:
 - [EAC Outages Page](https://www.eac.com.cy/en/distribution/faults/)
 - [MapLibre GL JS](https://maplibre.org/)
 - [Protomaps / PMTiles](https://docs.protomaps.com/)
+- [Open-Meteo Weather API](https://open-meteo.com/)
 
 ## License
 
@@ -200,3 +205,4 @@ This project is licensed under the MIT License — see [LICENSE](LICENSE) for de
 - [Simon Willison](https://simonwillison.net/) for the Git Scraping methodology
 - [Cyprus Electricity Authority](https://www.eac.com.cy/) for providing public outage data
 - [OpenStreetMap](https://www.openstreetmap.org/) & [Protomaps](https://protomaps.com/) for basemap and settlement data
+- [Open-Meteo](https://open-meteo.com/) for free historical and hourly weather data

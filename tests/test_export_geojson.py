@@ -184,6 +184,37 @@ class TestExportToGeojsonEndToEnd(unittest.TestCase):
             b_props = by_village["Geri"]
             self.assertTrue(b_props["active"])
             self.assertEqual(b_props["end_ts"], c3_ts)
+            self.assertNotIn("weather", geojson)
+
+            # With weather archive present, clipped hourly series and cyprus_avg are embedded
+            wdir = repo / "data" / "weather"
+            wdir.mkdir(parents=True)
+            ts_04 = int(datetime(2026, 12, 12, 4, 0, tzinfo=timezone.utc).timestamp())
+            (wdir / "2026.json").write_text(
+                json.dumps(
+                    {
+                        "source": "open-meteo",
+                        "unit": "°C",
+                        "step_sec": 3600,
+                        "start_ts": ts_04,
+                        "districts": {
+                            "Lefkosia": [8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0],
+                            "Lemesos": [12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0, 20.0, 21.0],
+                            "Larnaka": [10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0],
+                            "Pafos": [14.0, 15.0, 16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 22.0, 23.0],
+                            "Ammochostos": [11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0, 20.0],
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+            geojson_w = export_geojson.export_to_geojson("outages.json", locations, repo_root=repo)
+            self.assertIn("weather", geojson_w)
+            w = geojson_w["weather"]
+            self.assertEqual(w["start_ts"], ts_04)
+            # First hour average: (8 + 12 + 10 + 14 + 11) / 5 = 11.0
+            self.assertEqual(w["cyprus_avg"][0], 11.0)
+            self.assertEqual(len(w["cyprus_avg"]), 10)
 
 
 if __name__ == "__main__":
