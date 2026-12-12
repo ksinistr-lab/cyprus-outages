@@ -232,14 +232,16 @@
         map.on("load", () => {
             /*
              * The tile source is clipped to the Cyprus bbox, but we give the
-             * map a wider panning area (a generous ocean margin) so the user
-             * can center e.g. Paphos or drift into the sea to read nearby
-             * labels. The data coverage is unaffected - outages still only
-             * ever appear on land where the tiles exist.
+             * map extra room towards the open sea (west/south) so the user
+             * can center e.g. Paphos or drift into the water to read nearby
+             * labels. The latitude ceiling is kept just above the island's
+             * north coast so the Turkish mainland does not come into view.
+             * The data coverage is unaffected - outages still only ever
+             * appear on land where the tiles exist.
              */
             map.setMaxBounds([
                 [31.5, 34.0],   /* southwest: min_lon, min_lat */
-                [35.4, 36.3]    /* northeast:  max_lon, max_lat */
+                [35.4, 35.6]    /* northeast:  max_lon, max_lat */
             ]);
 
             /* Fetch the pre-built timeline (single frontend fetch, per spec). */
