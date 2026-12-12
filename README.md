@@ -29,7 +29,8 @@ This project automatically monitors, archives, and visualizes power outages acro
 Live map: [https://ksinistr-lab.github.io/cyprus-outages/](https://ksinistr-lab.github.io/cyprus-outages/)
 
 - Built with **MapLibre GL JS v4** and a self-hosted **Protomaps (`docs/cyprus.pmtiles`)** vector basemap
-- Interactive timeline slider with time-window presets (`All`, `24h`, `7d`, `30d`), playback speed controls (`10m`–`6h`), and multi-outage location popups in `Asia/Nicosia` time
+- Collapsible sidebar with **Cities** and **Villages** breakdown, stacked Fault/Scheduled bars, clickable category filters, and click-to-focus district navigation
+- **Timeline** & **Heatmap** modes with an interactive **activity sparkline histogram** over the time slider, window presets (`All`, `24h`, `7d`, `30d`), playback speed controls (`10m`–`6h`), and multi-outage popups in `Asia/Nicosia` time
 - Geocodes both Greek and English EAC location names against an OSM-derived Cyprus gazetteer (`data/locations.json`)
 
 See [MAP_SETUP.md](MAP_SETUP.md) for basemap extraction, GitHub Pages setup, and deployment details.

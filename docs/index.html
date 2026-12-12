@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Cyprus Power Outages - History Map</title>
+    <link rel="icon" href="data:,">
 
     <!-- MapLibre GL JS (pinned v4.7.1 with SRI) -->
     <link rel="stylesheet"
@@ -25,11 +26,15 @@
             crossorigin="anonymous"></script>
 
     <style>
+        * {
+            box-sizing: border-box;
+        }
         html, body {
             margin: 0;
             padding: 0;
             height: 100%;
             font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            color: #1f2937;
         }
         #map {
             position: absolute;
@@ -37,40 +42,300 @@
             width: 100%;
             height: 100%;
         }
-        .header {
+
+        /* Left PowerOutage.us-style sidebar */
+        .sidebar {
             position: absolute;
             top: 10px;
             left: 10px;
             z-index: 10;
-            background: rgba(255, 255, 255, 0.92);
-            padding: 8px 14px;
-            border-radius: 8px;
-            box-shadow: 0 1px 6px rgba(0, 0, 0, 0.25);
-            font-size: 14px;
-            max-width: 260px;
+            width: 290px;
+            max-height: calc(100% - 145px);
+            background: rgba(255, 255, 255, 0.94);
+            backdrop-filter: blur(6px);
+            border-radius: 10px;
+            box-shadow: 0 2px 12px rgba(0, 0, 0, 0.22);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
         }
-        .header h1 {
-            margin: 0 0 4px 0;
+        .sidebar-header {
+            padding: 10px 12px 8px;
+            border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+        }
+        .sidebar-title-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .sidebar-header h1 {
+            margin: 0;
             font-size: 15px;
             font-weight: 700;
+            letter-spacing: -0.01em;
         }
-        .header .legend {
-            display: flex;
-            gap: 10px;
+        #sidebar-toggle {
+            border: 1px solid #d1d5db;
+            background: #fff;
+            color: #374151;
+            width: 26px;
+            height: 24px;
+            border-radius: 6px;
             font-size: 12px;
+            line-height: 1;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+        #sidebar-toggle:hover {
+            background: #f3f4f6;
+        }
+        .sidebar-subtitle {
+            margin-top: 3px;
+            font-size: 11.5px;
+            color: #555;
+            line-height: 1.35;
+        }
+        .sidebar-subtitle a {
+            color: #b91c1c;
+            text-decoration: none;
+            font-weight: 500;
+        }
+        .sidebar-subtitle a:hover {
+            text-decoration: underline;
+        }
+        .sidebar.collapsed .sidebar-subtitle,
+        .sidebar.collapsed .sidebar-body {
+            display: none;
+        }
+        .sidebar.collapsed .sidebar-header {
+            border-bottom: none;
+        }
+        .sidebar-body {
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+            overflow: hidden;
+        }
+
+        /* Segmented controls */
+        .segmented {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 4px;
+            padding: 3px;
+            margin: 8px 12px 6px;
+            background: #eceef2;
+            border-radius: 7px;
+        }
+        .seg-btn {
+            border: none;
+            background: transparent;
+            color: #4b5563;
+            font-size: 12.5px;
+            font-weight: 600;
+            padding: 5px 8px;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        .seg-btn.active {
+            background: #fff;
+            color: #111827;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+        }
+
+        /* Summary & interactive category filter pills */
+        .summary-block {
+            padding: 4px 12px 8px;
+            border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+        }
+        .total-row {
+            display: flex;
+            align-items: baseline;
+            gap: 7px;
+            margin-bottom: 6px;
+        }
+        #sidebar-total {
+            font-size: 24px;
+            font-weight: 800;
+            color: #e63946;
+            line-height: 1;
+            font-variant-numeric: tabular-nums;
+        }
+        #sidebar-caption {
+            font-size: 11.5px;
+            color: #6b7280;
+        }
+        .filter-pills {
+            display: flex;
+            gap: 6px;
+        }
+        .filter-pill {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 4px;
+            border: 1px solid #e5e7eb;
+            background: #f9fafb;
+            border-radius: 6px;
+            padding: 4px 8px;
+            font-size: 12px;
+            color: #1f2937;
+            cursor: pointer;
+            transition: opacity 0.15s, background-color 0.15s;
+        }
+        .filter-pill:hover {
+            background: #f3f4f6;
+        }
+        .filter-pill.off {
+            opacity: 0.42;
+            background: #f3f4f6;
+        }
+        .filter-pill-left {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .filter-pill-count {
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
         }
         .swatch {
             display: inline-block;
-            width: 10px;
-            height: 10px;
+            width: 9px;
+            height: 9px;
             border-radius: 50%;
-            margin-right: 4px;
-            vertical-align: middle;
+            flex-shrink: 0;
         }
         .swatch.fault { background: #e63946; }
         .swatch.scheduled { background: #f4a261; }
 
-        /* Timeline control panel */
+        /* List tabs + filter badge */
+        .list-toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            padding: 6px 12px 4px;
+        }
+        .list-tabs {
+            display: flex;
+            gap: 4px;
+        }
+        .list-tab {
+            border: none;
+            background: transparent;
+            color: #6b7280;
+            font-size: 12px;
+            font-weight: 600;
+            padding: 4px 8px;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        .list-tab.active {
+            background: #1f2937;
+            color: #fff;
+        }
+        #clear-district {
+            border: 1px solid #fca5a5;
+            background: #fef2f2;
+            color: #b91c1c;
+            font-size: 11px;
+            font-weight: 600;
+            padding: 3px 7px;
+            border-radius: 999px;
+            cursor: pointer;
+        }
+        #clear-district:hover {
+            background: #fee2e2;
+        }
+        #clear-district[hidden] {
+            display: none;
+        }
+
+        /* Scrollable Cities / Villages list */
+        .sidebar-list {
+            overflow-y: auto;
+            padding: 4px 8px 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+        .area-row {
+            width: 100%;
+            text-align: left;
+            border: 1px solid transparent;
+            background: transparent;
+            border-radius: 7px;
+            padding: 6px 8px;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            color: inherit;
+        }
+        .area-row:hover {
+            background: rgba(0, 0, 0, 0.045);
+        }
+        .area-row.selected {
+            background: #fef2f2;
+            border-color: rgba(230, 57, 70, 0.45);
+        }
+        .area-row-top {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .area-name {
+            font-size: 13px;
+            font-weight: 600;
+            color: #111827;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .area-sub {
+            font-size: 11px;
+            color: #6b7280;
+            font-weight: 400;
+        }
+        .area-count {
+            font-size: 13px;
+            font-weight: 700;
+            color: #111827;
+            font-variant-numeric: tabular-nums;
+            flex-shrink: 0;
+        }
+        .area-count.zero {
+            color: #9ca3af;
+            font-weight: 500;
+        }
+        .bar-track {
+            width: 100%;
+            height: 4px;
+            background: #e5e7eb;
+            border-radius: 999px;
+            overflow: hidden;
+            display: flex;
+        }
+        .bar-fault {
+            height: 100%;
+            background: #e63946;
+        }
+        .bar-sched {
+            height: 100%;
+            background: #f4a261;
+        }
+        .empty-list {
+            padding: 14px 8px;
+            text-align: center;
+            font-size: 12.5px;
+            color: #6b7280;
+        }
+
+        /* Bottom timeline panel with sparkline */
         .timeline-panel {
             position: absolute;
             bottom: 0;
@@ -79,29 +344,65 @@
             z-index: 10;
             background: rgba(255, 255, 255, 0.95);
             backdrop-filter: blur(4px);
-            padding: 10px 16px;
+            padding: 8px 14px 10px;
             box-shadow: 0 -1px 8px rgba(0, 0, 0, 0.2);
             display: flex;
-            align-items: center;
+            align-items: flex-end;
             gap: 10px;
             flex-wrap: wrap;
         }
+        .scrubber-wrap {
+            flex: 1 1 280px;
+            min-width: 180px;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        #sparkline {
+            width: 100%;
+            height: 36px;
+            display: block;
+            cursor: pointer;
+            touch-action: none;
+        }
+        #spark-tooltip {
+            position: absolute;
+            bottom: 62px;
+            transform: translateX(-50%);
+            background: rgba(17, 24, 39, 0.92);
+            color: #fff;
+            font-size: 11px;
+            line-height: 1.3;
+            padding: 4px 7px;
+            border-radius: 5px;
+            white-space: nowrap;
+            pointer-events: none;
+            z-index: 15;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+        }
+        #spark-tooltip[hidden] {
+            display: none;
+        }
         #time-slider {
-            flex: 1 1 240px;
-            min-width: 160px;
+            width: 100%;
+            margin: 0;
             accent-color: #e63946;
+            cursor: pointer;
         }
         .time-label {
-            font-size: 14px;
+            font-size: 13.5px;
             font-weight: 600;
             white-space: nowrap;
-            min-width: 150px;
+            min-width: 145px;
+            padding-bottom: 5px;
         }
         .count-label {
             font-size: 13px;
             white-space: nowrap;
-            min-width: 120px;
+            min-width: 135px;
             color: #444;
+            padding-bottom: 5px;
         }
         .count-label strong {
             color: #e63946;
@@ -120,7 +421,7 @@
         }
         .timeline-btn:hover { background: #444; }
         #play-pause {
-            width: 44px;
+            width: 42px;
             padding: 0;
             font-size: 14px;
         }
@@ -173,30 +474,74 @@
             color: #888;
             margin-top: 6px;
         }
+
+        @media (max-width: 640px) {
+            .sidebar {
+                width: calc(100vw - 20px);
+                max-width: 310px;
+                max-height: calc(100% - 175px);
+            }
+            .timeline-panel {
+                gap: 8px;
+                padding: 8px 10px;
+            }
+        }
     </style>
 </head>
 <body>
     <div id="map"></div>
 
-    <div class="header">
-        <h1>Cyprus Power Outages</h1>
-        <div style="font-size:12px; color:#555; margin-bottom:6px;">
-            Historical outages from
-            <a href="https://www.eac.com.cy/en/distribution/faults/"
-               target="_blank"
-               rel="noopener noreferrer">EAC</a>,
-            scraped via git (Simon Willison's git-scraping).
+    <aside class="sidebar" id="sidebar" aria-label="Cyprus Power Outages panel">
+        <div class="sidebar-header">
+            <div class="sidebar-title-row">
+                <h1>Cyprus Power Outages</h1>
+                <button id="sidebar-toggle" type="button" aria-expanded="true" aria-label="Toggle sidebar" title="Collapse / Expand">&#9662;</button>
+            </div>
+            <div class="sidebar-subtitle">
+                From <a href="https://www.eac.com.cy/en/distribution/faults/" target="_blank" rel="noopener noreferrer">EAC</a>,
+                archived via Simon Willison's git-scraping.
+            </div>
         </div>
-        <div class="legend">
-            <span><span class="swatch fault"></span>Fault</span>
-            <span><span class="swatch scheduled"></span>Scheduled</span>
+
+        <div class="sidebar-body">
+            <div class="segmented" role="tablist" aria-label="Map visualization mode">
+                <button id="mode-timeline" class="seg-btn active" type="button" role="tab" aria-selected="true" data-mode="timeline">Timeline</button>
+                <button id="mode-heatmap" class="seg-btn" type="button" role="tab" aria-selected="false" data-mode="heatmap">Heatmap</button>
+            </div>
+
+            <div class="summary-block">
+                <div class="total-row">
+                    <span id="sidebar-total">0</span>
+                    <span id="sidebar-caption">active at selected time</span>
+                </div>
+                <div class="filter-pills">
+                    <button id="filter-fault" class="filter-pill" type="button" aria-pressed="true" title="Toggle Fault outages">
+                        <span class="filter-pill-left"><span class="swatch fault"></span>Fault</span>
+                        <span class="filter-pill-count" id="fault-count">0</span>
+                    </button>
+                    <button id="filter-scheduled" class="filter-pill" type="button" aria-pressed="true" title="Toggle Scheduled outages">
+                        <span class="filter-pill-left"><span class="swatch scheduled"></span>Scheduled</span>
+                        <span class="filter-pill-count" id="scheduled-count">0</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="list-toolbar">
+                <div class="list-tabs" role="tablist" aria-label="Breakdown level">
+                    <button id="tab-cities" class="list-tab active" type="button" role="tab" aria-selected="true" data-tab="cities">Cities</button>
+                    <button id="tab-villages" class="list-tab" type="button" role="tab" aria-selected="false" data-tab="villages">Villages</button>
+                </div>
+                <button id="clear-district" type="button" hidden>&times; Clear filter</button>
+            </div>
+
+            <div id="sidebar-list" class="sidebar-list"></div>
         </div>
-    </div>
+    </aside>
 
     <div id="loading">Loading outage history&hellip;</div>
 
     <div class="timeline-panel">
-        <button id="play-pause" class="timeline-btn" title="Play / Pause" aria-label="Play timeline">&#9654;</button>
+        <button id="play-pause" class="timeline-btn" type="button" title="Play / Pause" aria-label="Play timeline">&#9654;</button>
         <select id="range-select" class="timeline-select" aria-label="Time window" title="Time window">
             <option value="0" selected>All</option>
             <option value="86400">24h</option>
@@ -209,8 +554,12 @@
             <option value="7200">2h</option>
             <option value="21600">6h</option>
         </select>
-        <input type="range" id="time-slider" min="0" max="0" value="0" step="1" aria-label="Outage timeline">
-        <button id="jump-latest" class="timeline-btn" aria-label="Jump to latest" title="Jump to latest">Latest</button>
+        <div class="scrubber-wrap">
+            <div id="spark-tooltip" hidden></div>
+            <canvas id="sparkline" height="36" aria-label="Outage activity over time"></canvas>
+            <input type="range" id="time-slider" min="0" max="0" value="0" step="1" aria-label="Outage timeline">
+        </div>
+        <button id="jump-latest" class="timeline-btn" type="button" aria-label="Jump to latest" title="Jump to latest">Latest</button>
         <span class="time-label" id="time-label">&ndash;</span>
         <span class="count-label" id="count-label">&ndash;</span>
     </div>
@@ -219,23 +568,41 @@
         "use strict";
 
         /* ------------------------------------------------------------------
-         * 1. Register the pmtiles protocol with MapLibre (before the map).
+         * 1. Constants & Map Initialization
          * ------------------------------------------------------------------ */
+        const TIMEZONE = "Asia/Nicosia";
+
+        const DISTRICTS = [
+            { id: "Lefkosia",    label: "Nicosia",   center: [33.3639, 35.1747], zoom: 10.5 },
+            { id: "Lemesos",     label: "Limassol",  center: [33.0333, 34.6853], zoom: 10.5 },
+            { id: "Larnaka",     label: "Larnaca",   center: [33.6236, 34.9236], zoom: 10.5 },
+            { id: "Pafos",       label: "Paphos",    center: [32.4232, 34.7744], zoom: 10.5 },
+            { id: "Ammochostos", label: "Famagusta", center: [33.9828, 35.0392], zoom: 10.5 }
+        ];
+        const DISTRICT_MAP = Object.fromEntries(DISTRICTS.map(d => [d.id, d]));
+
+        function fitCyprusOverview(duration) {
+            const leftPad = window.innerWidth > 640 ? 310 : 20;
+            map.fitBounds(
+                [[32.25, 34.55], [34.60, 35.70]],
+                { padding: { left: leftPad, right: 20, top: 20, bottom: 95 }, duration: duration }
+            );
+        }
+
         const protocol = new pmtiles.Protocol();
         maplibregl.addProtocol("pmtiles", protocol.tile);
 
-        /*
-         * Base URL of this page, always ending with "/".
-         * Works both locally (scripts/dev_server.py) and on GitHub Pages,
-         * where cyprus.pmtiles sits next to index.html.
-         */
         let baseUrl = window.location.href;
         const noHash = baseUrl.split("#")[0].split("?")[0];
         baseUrl = noHash.endsWith("/")
             ? noHash
             : noHash.slice(0, noHash.lastIndexOf("/") + 1);
 
-        /* Protomaps light style generated by @protomaps/basemaps. */
+        const lightTheme = {
+            ...basemaps.namedFlavor("light"),
+            background: "#80deea"
+        };
+
         const style = {
             version: 8,
             name: "Cyprus Protomaps Light",
@@ -247,13 +614,13 @@
                     url: "pmtiles://" + baseUrl + "cyprus.pmtiles"
                 }
             },
-            layers: basemaps.layers("protomaps", basemaps.namedFlavor("light"), { lang: "en" })
+            layers: basemaps.layers("protomaps", lightTheme, { lang: "en" })
         };
 
         const map = new maplibregl.Map({
             container: "map",
             style: style,
-            center: [33.4, 35.0],
+            center: [33.0, 35.0],
             zoom: 7.5,
             minZoom: 7,
             attributionControl: false
@@ -272,9 +639,13 @@
         });
 
         /* ------------------------------------------------------------------
-         * 2. Timeline state (populated after fetch).
+         * 2. Application State
          * ------------------------------------------------------------------ */
         let features = [];
+        let layersReady = false;
+        let lastAppliedMode = null;
+        let activePopup = null;
+
         let dataMin = 0;
         let dataMax = 0;
         let sliderMin = 0;
@@ -284,7 +655,16 @@
         let playing = false;
         let playTimer = null;
 
-        const TIMEZONE = "Asia/Nicosia";
+        let viewMode = "timeline";      /* "timeline" | "heatmap" */
+        let listTab = "cities";         /* "cities" | "villages" */
+        let selectedDistrict = null;    /* null | "Lefkosia" | ... */
+        let showFault = true;
+        let showScheduled = true;
+
+        let sparkBins = [];
+        let sparkDirty = true;
+        let lastCanvasWidth = 0;
+        let draggingSpark = false;
 
         function formatTs(ts) {
             return new Date(ts * 1000).toLocaleString("en-GB", {
@@ -298,21 +678,35 @@
             });
         }
 
+        function formatShortTs(ts) {
+            return new Date(ts * 1000).toLocaleString("en-GB", {
+                timeZone: TIMEZONE,
+                day: "2-digit",
+                month: "short",
+                hour: "2-digit",
+                minute: "2-digit",
+                hour12: false
+            });
+        }
+
+        function escapeHtml(s) {
+            return String(s ?? "")
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;");
+        }
+
         /* ------------------------------------------------------------------
-         * 3. Map setup once the vector source is ready.
+         * 3. Map Load & Layers
          * ------------------------------------------------------------------ */
         map.on("load", () => {
-            /*
-             * Extra panning room around the island while keeping the north
-             * coast (including Karpas up to ~35.70°N) visible and Turkey out
-             * of view.
-             */
+            fitCyprusOverview(0);
             map.setMaxBounds([
-                [31.5, 34.0],   /* southwest: min_lon, min_lat */
-                [35.4, 35.72]   /* northeast: max_lon, max_lat */
+                [31.5, 34.0],
+                [35.4, 35.72]
             ]);
 
-            /* Fetch the pre-built timeline (single frontend fetch). */
             fetch(baseUrl + "timeline.geojson")
                 .then(r => {
                     if (!r.ok) throw new Error("HTTP " + r.status);
@@ -324,7 +718,7 @@
                         ? geojson.metadata.latest_commit_ts
                         : null;
                     setupSourceAndLayer();
-                    setupSlider(metaLatest);
+                    setupControls(metaLatest);
                     const loadingEl = document.getElementById("loading");
                     if (loadingEl) loadingEl.remove();
                 })
@@ -347,6 +741,44 @@
             });
 
             map.addLayer({
+                id: "outages-heatmap",
+                type: "heatmap",
+                source: "outages",
+                layout: {
+                    visibility: "none"
+                },
+                paint: {
+                    "heatmap-weight": 1,
+                    "heatmap-intensity": [
+                        "interpolate", ["linear"], ["zoom"],
+                        7, 1.1,
+                        11, 2.2,
+                        14, 3.0
+                    ],
+                    "heatmap-radius": [
+                        "interpolate", ["linear"], ["zoom"],
+                        7, 18,
+                        10, 28,
+                        13, 38
+                    ],
+                    "heatmap-color": [
+                        "interpolate", ["linear"], ["heatmap-density"],
+                        0, "rgba(230, 57, 70, 0)",
+                        0.15, "rgba(255, 209, 102, 0.55)",
+                        0.4, "rgba(244, 162, 97, 0.78)",
+                        0.7, "rgba(231, 111, 81, 0.88)",
+                        1.0, "rgba(214, 40, 40, 0.96)"
+                    ],
+                    "heatmap-opacity": [
+                        "interpolate", ["linear"], ["zoom"],
+                        7, 0.85,
+                        13, 0.72,
+                        14, 0.55
+                    ]
+                }
+            });
+
+            map.addLayer({
                 id: "outages-layer",
                 type: "circle",
                 source: "outages",
@@ -360,8 +792,8 @@
                     "circle-color": [
                         "case",
                         ["==", ["get", "type"], "Scheduled Interruption"],
-                        "#f4a261",   /* scheduled interruptions */
-                        "#e63946"    /* faults */
+                        "#f4a261",
+                        "#e63946"
                     ],
                     "circle-stroke-width": [
                         "interpolate", ["linear"], ["zoom"],
@@ -373,7 +805,8 @@
                 }
             });
 
-            /* Hover cursor */
+            layersReady = true;
+
             map.on("mouseenter", "outages-layer", () => {
                 map.getCanvas().style.cursor = "pointer";
             });
@@ -381,69 +814,482 @@
                 map.getCanvas().style.cursor = "";
             });
 
-            /* Click -> multi-feature popup */
             map.on("click", "outages-layer", (e) => {
                 if (!e.features || !e.features.length) return;
-                const seenIds = new Set();
-                const unique = [];
-                for (const feat of e.features) {
-                    const props = feat.properties || {};
-                    const id = props.id || (props.district + "|" + props.village + "|" + props.area + "|" + props.start_ts);
-                    if (!seenIds.has(id)) {
-                        seenIds.add(id);
-                        unique.push(feat);
-                    }
-                }
-                if (!unique.length) return;
-
-                let html = "";
-                if (unique.length > 1) {
-                    html += "<div class='popup-summary'><strong>" + unique.length + " outages at this location</strong></div>";
-                }
-                html += "<div class='popup-list'>";
-                for (const feat of unique) {
-                    const p = feat.properties || {};
-                    const isActive = p.active === true || p.active === "true";
-                    const endLabel = isActive
-                        ? "Ongoing"
-                        : (Number.isFinite(Number(p.end_ts)) ? formatTs(Number(p.end_ts)) : "Unknown");
-                    const startLabel = Number.isFinite(Number(p.start_ts))
-                        ? formatTs(Number(p.start_ts))
-                        : "Unknown";
-                    const expectedLine = p.expected_recovery
-                        ? "<br>Expected: " + escapeHtml(p.expected_recovery)
-                        : "";
-
-                    html += "<div class='popup-item'>" +
-                        "<strong>" + escapeHtml(p.district) + " / " + escapeHtml(p.village) + "</strong><br>" +
-                        "Area: " + escapeHtml(p.area) + "<br>" +
-                        "Type: " + escapeHtml(p.type) + "<br>" +
-                        "Start: " + startLabel + "<br>" +
-                        "End: " + endLabel +
-                        expectedLine +
-                        "</div>";
-                }
-                html += "</div><div class='popup-tz'>Time in Asia/Nicosia</div>";
-
-                new maplibregl.Popup({ maxWidth: "280px" })
-                    .setLngLat(unique[0].geometry.coordinates)
-                    .setHTML(html)
-                    .addTo(map);
+                openPopupForFeatures(e.features, e.features[0].geometry.coordinates);
             });
         }
 
-        function escapeHtml(s) {
-            return String(s ?? "")
-                .replace(/&/g, "&amp;")
-                .replace(/</g, "&lt;")
-                .replace(/>/g, "&gt;")
-                .replace(/"/g, "&quot;");
+        function openPopupForFeatures(featureList, coordinates) {
+            const seenIds = new Set();
+            const unique = [];
+            for (const feat of featureList) {
+                const props = feat.properties || {};
+                const id = props.id || (props.district + "|" + props.village + "|" + props.area + "|" + props.start_ts);
+                if (!seenIds.has(id)) {
+                    seenIds.add(id);
+                    unique.push(feat);
+                }
+            }
+            if (!unique.length) return;
+
+            let html = "";
+            if (unique.length > 1) {
+                html += "<div class='popup-summary'><strong>" + unique.length + " outages at this location</strong></div>";
+            }
+            html += "<div class='popup-list'>";
+            for (const feat of unique) {
+                const p = feat.properties || {};
+                const isActive = p.active === true || p.active === "true";
+                const endLabel = isActive
+                    ? "Ongoing"
+                    : (Number.isFinite(Number(p.end_ts)) ? formatTs(Number(p.end_ts)) : "Unknown");
+                const startLabel = Number.isFinite(Number(p.start_ts))
+                    ? formatTs(Number(p.start_ts))
+                    : "Unknown";
+                const expectedLine = p.expected_recovery
+                    ? "<br>Expected: " + escapeHtml(p.expected_recovery)
+                    : "";
+
+                const distLabel = DISTRICT_MAP[p.district] ? DISTRICT_MAP[p.district].label : p.district;
+                html += "<div class='popup-item'>" +
+                    "<strong>" + escapeHtml(distLabel) + " / " + escapeHtml(p.village) + "</strong><br>" +
+                    "Area: " + escapeHtml(p.area) + "<br>" +
+                    "Type: " + escapeHtml(p.type) + "<br>" +
+                    "Start: " + startLabel + "<br>" +
+                    "End: " + endLabel +
+                    expectedLine +
+                    "</div>";
+            }
+            html += "</div><div class='popup-tz'>Time in Asia/Nicosia</div>";
+
+            if (activePopup) {
+                activePopup.remove();
+            }
+            activePopup = new maplibregl.Popup({ maxWidth: "280px" })
+                .setLngLat(coordinates)
+                .setHTML(html)
+                .addTo(map);
         }
 
         /* ------------------------------------------------------------------
-         * 4. Timeline slider + playback.
+         * 4. Filtering & State Synchronization
          * ------------------------------------------------------------------ */
-        function setupSlider(metaLatestTs) {
+        function isFeatureCategoryEnabled(p) {
+            const isSched = p.type === "Scheduled Interruption";
+            return isSched ? showScheduled : showFault;
+        }
+
+        function isFeatureInTime(p) {
+            if (!Number.isFinite(p.start_ts) || !Number.isFinite(p.end_ts)) return false;
+            if (viewMode === "heatmap") {
+                return p.start_ts <= sliderMax && p.end_ts >= sliderMin;
+            }
+            return p.start_ts <= currentTs && p.end_ts >= currentTs;
+        }
+
+        function isFeatureInView(f, ignoreDistrict) {
+            const p = f.properties || {};
+            if (!isFeatureInTime(p)) return false;
+            if (!isFeatureCategoryEnabled(p)) return false;
+            if (!ignoreDistrict && selectedDistrict && p.district !== selectedDistrict) return false;
+            return true;
+        }
+
+        function buildMapFilter() {
+            const clauses = [];
+            if (viewMode === "heatmap") {
+                clauses.push(["<=", ["get", "start_ts"], sliderMax]);
+                clauses.push([">=", ["get", "end_ts"], sliderMin]);
+            } else {
+                clauses.push(["<=", ["get", "start_ts"], currentTs]);
+                clauses.push([">=", ["get", "end_ts"], currentTs]);
+            }
+
+            if (showFault && !showScheduled) {
+                clauses.push(["!=", ["get", "type"], "Scheduled Interruption"]);
+            } else if (!showFault && showScheduled) {
+                clauses.push(["==", ["get", "type"], "Scheduled Interruption"]);
+            } else if (!showFault && !showScheduled) {
+                clauses.push(["==", ["get", "type"], "__none__"]);
+            }
+
+            if (selectedDistrict) {
+                clauses.push(["==", ["get", "district"], selectedDistrict]);
+            }
+            return ["all", ...clauses];
+        }
+
+        function applyState() {
+            if (!layersReady) return;
+
+            /* Sync mode UI buttons */
+            const modeTimelineBtn = document.getElementById("mode-timeline");
+            const modeHeatmapBtn = document.getElementById("mode-heatmap");
+            modeTimelineBtn.classList.toggle("active", viewMode === "timeline");
+            modeTimelineBtn.setAttribute("aria-selected", String(viewMode === "timeline"));
+            modeHeatmapBtn.classList.toggle("active", viewMode === "heatmap");
+            modeHeatmapBtn.setAttribute("aria-selected", String(viewMode === "heatmap"));
+
+            /* Sync category pills */
+            const faultBtn = document.getElementById("filter-fault");
+            const schedBtn = document.getElementById("filter-scheduled");
+            faultBtn.classList.toggle("off", !showFault);
+            faultBtn.setAttribute("aria-pressed", String(showFault));
+            schedBtn.classList.toggle("off", !showScheduled);
+            schedBtn.setAttribute("aria-pressed", String(showScheduled));
+
+            /* Sync clear district chip */
+            document.getElementById("clear-district").hidden = !selectedDistrict;
+
+            /* Update MapLibre layers */
+            if (viewMode !== lastAppliedMode) {
+                const isHeat = viewMode === "heatmap";
+                map.setLayoutProperty("outages-heatmap", "visibility", isHeat ? "visible" : "none");
+                map.setPaintProperty("outages-layer", "circle-opacity", isHeat ? 0.45 : 0.9);
+                map.setPaintProperty(
+                    "outages-layer",
+                    "circle-radius",
+                    isHeat
+                        ? ["interpolate", ["linear"], ["zoom"], 7, 3.5, 10, 5.5, 14, 8]
+                        : ["interpolate", ["linear"], ["zoom"], 7, 6, 10, 9, 14, 14]
+                );
+                map.setPaintProperty(
+                    "outages-layer",
+                    "circle-stroke-width",
+                    isHeat
+                        ? ["interpolate", ["linear"], ["zoom"], 7, 0.8, 14, 1.5]
+                        : ["interpolate", ["linear"], ["zoom"], 7, 1, 12, 2.5]
+                );
+                lastAppliedMode = viewMode;
+            }
+
+            const filter = buildMapFilter();
+            map.setFilter("outages-heatmap", filter);
+            map.setFilter("outages-layer", filter);
+
+            /* Update bottom labels */
+            const visibleFeatures = features.filter(f => isFeatureInView(f, false));
+            const visibleCount = visibleFeatures.length;
+            if (viewMode === "heatmap") {
+                document.getElementById("time-label").textContent =
+                    formatShortTs(sliderMin) + " – " + formatShortTs(sliderMax);
+                document.getElementById("count-label").innerHTML =
+                    "<strong>" + visibleCount + "</strong> outages in window";
+            } else {
+                document.getElementById("time-label").textContent = formatTs(currentTs);
+                document.getElementById("count-label").innerHTML =
+                    "<strong>" + visibleCount + "</strong> active outages";
+            }
+
+            /* Update sidebar summary & breakdown list */
+            renderSidebar(visibleFeatures);
+
+            /* Draw timeline sparkline */
+            if (sparkDirty) {
+                recomputeSparklineBins();
+            }
+            drawSparkline();
+        }
+
+        function renderSidebar(visibleFeatures) {
+            let faultCount = 0;
+            let schedCount = 0;
+            for (const f of visibleFeatures) {
+                if ((f.properties || {}).type === "Scheduled Interruption") {
+                    schedCount++;
+                } else {
+                    faultCount++;
+                }
+            }
+            document.getElementById("sidebar-total").textContent = String(visibleFeatures.length);
+            document.getElementById("sidebar-caption").textContent =
+                viewMode === "heatmap" ? "total in selected window" : "active at selected time";
+            document.getElementById("fault-count").textContent = String(faultCount);
+            document.getElementById("scheduled-count").textContent = String(schedCount);
+
+            const listEl = document.getElementById("sidebar-list");
+            if (listTab === "cities") {
+                renderCitiesList(listEl);
+            } else {
+                renderVillagesList(listEl, visibleFeatures);
+            }
+        }
+
+        function renderCitiesList(listEl) {
+            const counts = Object.fromEntries(DISTRICTS.map(d => [d.id, { fault: 0, sched: 0 }]));
+            const allVisibleByTime = features.filter(f => isFeatureInView(f, true));
+            for (const f of allVisibleByTime) {
+                const p = f.properties || {};
+                const bucket = counts[p.district];
+                if (!bucket) continue;
+                if (p.type === "Scheduled Interruption") bucket.sched++;
+                else bucket.fault++;
+            }
+
+            const rows = DISTRICTS.map(d => {
+                const c = counts[d.id];
+                return {
+                    id: d.id,
+                    label: d.label,
+                    fault: c.fault,
+                    sched: c.sched,
+                    total: c.fault + c.sched
+                };
+            }).sort((a, b) => (b.total - a.total) || a.label.localeCompare(b.label));
+
+            const maxTotal = Math.max(1, ...rows.map(r => r.total));
+            let html = "";
+            for (const row of rows) {
+                const isSel = selectedDistrict === row.id;
+                const faultPct = (row.fault / maxTotal) * 100;
+                const schedPct = (row.sched / maxTotal) * 100;
+                html += "<button type='button' class='area-row" + (isSel ? " selected" : "") + "' data-district='" + escapeHtml(row.id) + "'>" +
+                    "<div class='area-row-top'>" +
+                    "<span class='area-name'>" + escapeHtml(row.label) + "</span>" +
+                    "<span class='area-count" + (row.total === 0 ? " zero" : "") + "'>" + row.total + "</span>" +
+                    "</div>" +
+                    "<div class='bar-track'>" +
+                    "<div class='bar-fault' style='width:" + faultPct.toFixed(1) + "%'></div>" +
+                    "<div class='bar-sched' style='width:" + schedPct.toFixed(1) + "%'></div>" +
+                    "</div>" +
+                    "</button>";
+            }
+            listEl.innerHTML = html;
+        }
+
+        function renderVillagesList(listEl, visibleFeatures) {
+            if (!visibleFeatures.length) {
+                listEl.innerHTML = "<div class='empty-list'>No outages in current view</div>";
+                return;
+            }
+            const groups = new Map();
+            for (const f of visibleFeatures) {
+                const p = f.properties || {};
+                const key = p.district + "|" + p.village;
+                let grp = groups.get(key);
+                if (!grp) {
+                    grp = {
+                        key: key,
+                        district: p.district,
+                        village: p.village,
+                        fault: 0,
+                        sched: 0,
+                        coords: f.geometry.coordinates,
+                        feats: []
+                    };
+                    groups.set(key, grp);
+                }
+                if (p.type === "Scheduled Interruption") grp.sched++;
+                else grp.fault++;
+                grp.feats.push(f);
+            }
+
+            const rows = Array.from(groups.values())
+                .map(g => ({ ...g, total: g.fault + g.sched }))
+                .sort((a, b) => (b.total - a.total) || a.village.localeCompare(b.village));
+
+            const maxTotal = Math.max(1, ...rows.map(r => r.total));
+            let html = "";
+            for (const row of rows) {
+                const distLabel = DISTRICT_MAP[row.district] ? DISTRICT_MAP[row.district].label : row.district;
+                const faultPct = (row.fault / maxTotal) * 100;
+                const schedPct = (row.sched / maxTotal) * 100;
+                html += "<button type='button' class='area-row' data-village-key='" + escapeHtml(row.key) + "'>" +
+                    "<div class='area-row-top'>" +
+                    "<span class='area-name'>" + escapeHtml(row.village) + " <span class='area-sub'>(" + escapeHtml(distLabel) + ")</span></span>" +
+                    "<span class='area-count'>" + row.total + "</span>" +
+                    "</div>" +
+                    "<div class='bar-track'>" +
+                    "<div class='bar-fault' style='width:" + faultPct.toFixed(1) + "%'></div>" +
+                    "<div class='bar-sched' style='width:" + schedPct.toFixed(1) + "%'></div>" +
+                    "</div>" +
+                    "</button>";
+            }
+            listEl.innerHTML = html;
+        }
+
+        function toggleDistrictFilter(districtId) {
+            if (!districtId || selectedDistrict === districtId) {
+                selectedDistrict = null;
+                fitCyprusOverview(600);
+            } else {
+                selectedDistrict = districtId;
+                const info = DISTRICT_MAP[districtId];
+                if (info) {
+                    map.flyTo({ center: info.center, zoom: info.zoom, duration: 600 });
+                }
+            }
+            sparkDirty = true;
+            applyState();
+        }
+
+        /* ------------------------------------------------------------------
+         * 5. Sparkline Histogram
+         * ------------------------------------------------------------------ */
+        function recomputeSparklineBins() {
+            const canvas = document.getElementById("sparkline");
+            const rect = canvas.getBoundingClientRect();
+            const cssWidth = rect.width > 0 ? rect.width : 280;
+            lastCanvasWidth = cssWidth;
+
+            const span = sliderMax - sliderMin;
+            const numBins = span <= 0
+                ? 1
+                : Math.max(24, Math.min(120, Math.floor(cssWidth / 5)));
+
+            const bins = [];
+            if (span <= 0) {
+                bins.push({ start: sliderMin, end: sliderMax, fault: 0, scheduled: 0 });
+            } else {
+                const binW = span / numBins;
+                for (let i = 0; i < numBins; i++) {
+                    const start = sliderMin + i * binW;
+                    const end = i === numBins - 1 ? sliderMax : sliderMin + (i + 1) * binW;
+                    bins.push({ start, end, fault: 0, scheduled: 0 });
+                }
+            }
+
+            const filtered = features.filter(f => {
+                const p = f.properties || {};
+                if (!Number.isFinite(p.start_ts) || !Number.isFinite(p.end_ts)) return false;
+                if (!isFeatureCategoryEnabled(p)) return false;
+                if (selectedDistrict && p.district !== selectedDistrict) return false;
+                return p.start_ts <= sliderMax && p.end_ts >= sliderMin;
+            });
+
+            for (const f of filtered) {
+                const p = f.properties;
+                const isSched = p.type === "Scheduled Interruption";
+                for (const b of bins) {
+                    if (p.start_ts <= b.end && p.end_ts >= b.start) {
+                        if (isSched) b.scheduled++;
+                        else b.fault++;
+                    }
+                }
+            }
+
+            sparkBins = bins;
+            sparkDirty = false;
+        }
+
+        function drawSparkline() {
+            const canvas = document.getElementById("sparkline");
+            const rect = canvas.getBoundingClientRect();
+            if (rect.width <= 0) return;
+
+            const cssW = rect.width;
+            const cssH = rect.height || 36;
+            const dpr = window.devicePixelRatio || 1;
+            const targetW = Math.round(cssW * dpr);
+            const targetH = Math.round(cssH * dpr);
+            if (canvas.width !== targetW || canvas.height !== targetH) {
+                canvas.width = targetW;
+                canvas.height = targetH;
+            }
+
+            const ctx = canvas.getContext("2d");
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.clearRect(0, 0, cssW, cssH);
+
+            if (!sparkBins.length) return;
+
+            const padTop = 4;
+            const padBottom = 2;
+            const plotH = Math.max(4, cssH - padTop - padBottom);
+            const maxVal = Math.max(1, ...sparkBins.map(b => b.fault + b.scheduled));
+            const n = sparkBins.length;
+            const slotW = cssW / n;
+            const gap = slotW > 4 ? 1 : 0.4;
+            const barW = Math.max(1, slotW - gap);
+
+            const span = sliderMax - sliderMin;
+            const playRatio = span > 0 ? Math.max(0, Math.min(1, (currentTs - sliderMin) / span)) : 0.5;
+            const activeBinIdx = viewMode === "timeline"
+                ? Math.min(n - 1, Math.floor(playRatio * n))
+                : -1;
+
+            /* Baseline */
+            ctx.fillStyle = "rgba(0, 0, 0, 0.12)";
+            ctx.fillRect(0, cssH - 1, cssW, 1);
+
+            for (let i = 0; i < n; i++) {
+                const b = sparkBins[i];
+                const total = b.fault + b.scheduled;
+                const x = i * slotW + gap / 2;
+
+                if (i === activeBinIdx) {
+                    ctx.fillStyle = "rgba(17, 24, 39, 0.08)";
+                    ctx.fillRect(i * slotW, 0, slotW, cssH - 1);
+                }
+                if (total <= 0) continue;
+
+                const totalH = Math.max(2, (total / maxVal) * plotH);
+                const faultH = b.fault > 0 ? Math.max(1, (b.fault / total) * totalH) : 0;
+                const schedH = totalH - faultH;
+                const baseY = cssH - padBottom;
+
+                if (faultH > 0) {
+                    ctx.fillStyle = "#e63946";
+                    ctx.fillRect(x, baseY - faultH, barW, faultH);
+                }
+                if (schedH > 0) {
+                    ctx.fillStyle = "#f4a261";
+                    ctx.fillRect(x, baseY - faultH - schedH, barW, schedH);
+                }
+            }
+
+            if (viewMode === "timeline") {
+                const px = Math.max(1.5, Math.min(cssW - 1.5, playRatio * cssW));
+                ctx.fillStyle = "#111827";
+                ctx.fillRect(px - 0.75, 2, 1.5, cssH - 3);
+                ctx.beginPath();
+                ctx.arc(px, 3.5, 3, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        function seekFromClientX(clientX) {
+            if (sliderMax < sliderMin) return;
+            const canvas = document.getElementById("sparkline");
+            const rect = canvas.getBoundingClientRect();
+            if (rect.width <= 0) return;
+
+            const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+            stopPlayback();
+            if (viewMode === "heatmap") {
+                viewMode = "timeline";
+            }
+            currentTs = Math.round(sliderMin + ratio * (sliderMax - sliderMin));
+            document.getElementById("time-slider").value = currentTs;
+            applyState();
+        }
+
+        function updateSparkTooltip(clientX) {
+            const tooltip = document.getElementById("spark-tooltip");
+            if (!sparkBins.length) {
+                tooltip.hidden = true;
+                return;
+            }
+            const canvas = document.getElementById("sparkline");
+            const rect = canvas.getBoundingClientRect();
+            if (rect.width <= 0) {
+                tooltip.hidden = true;
+                return;
+            }
+            const relX = Math.max(0, Math.min(rect.width, clientX - rect.left));
+            const idx = Math.min(sparkBins.length - 1, Math.floor((relX / rect.width) * sparkBins.length));
+            const bin = sparkBins[idx];
+            const midTs = Math.round((bin.start + bin.end) / 2);
+            tooltip.textContent = formatShortTs(midTs) + " · Fault: " + bin.fault + ", Sched: " + bin.scheduled;
+            tooltip.style.left = Math.max(70, Math.min(rect.width - 70, relX)) + "px";
+            tooltip.hidden = false;
+        }
+
+        /* ------------------------------------------------------------------
+         * 6. Controls & Event Wiring
+         * ------------------------------------------------------------------ */
+        function setupControls(metaLatestTs) {
             let minTs = Infinity;
             let maxTs = -Infinity;
             for (const f of features) {
@@ -465,13 +1311,14 @@
             dataMax = maxTs;
             sliderMin = dataMin;
             sliderMax = dataMax;
-            currentTs = sliderMax; /* start at the most recent moment */
+            currentTs = sliderMax;
 
             const slider = document.getElementById("time-slider");
             const rangeSelect = document.getElementById("range-select");
             const speedSelect = document.getElementById("speed-select");
             const jumpLatestBtn = document.getElementById("jump-latest");
             const playPauseBtn = document.getElementById("play-pause");
+            const sparkCanvas = document.getElementById("sparkline");
 
             slider.min = sliderMin;
             slider.max = sliderMax;
@@ -480,8 +1327,11 @@
 
             slider.addEventListener("input", () => {
                 stopPlayback();
+                if (viewMode === "heatmap") {
+                    viewMode = "timeline";
+                }
                 currentTs = Number(slider.value);
-                applyTime();
+                applyState();
             });
 
             rangeSelect.addEventListener("change", () => {
@@ -493,7 +1343,8 @@
                 if (currentTs < sliderMin) currentTs = sliderMin;
                 if (currentTs > sliderMax) currentTs = sliderMax;
                 slider.value = currentTs;
-                applyTime();
+                sparkDirty = true;
+                applyState();
             });
 
             speedSelect.addEventListener("change", () => {
@@ -502,12 +1353,146 @@
 
             jumpLatestBtn.addEventListener("click", () => {
                 stopPlayback();
+                if (viewMode === "heatmap") {
+                    viewMode = "timeline";
+                }
                 currentTs = sliderMax;
                 slider.value = currentTs;
-                applyTime();
+                applyState();
             });
 
             playPauseBtn.addEventListener("click", togglePlay);
+
+            /* Sidebar collapse */
+            const sidebarEl = document.getElementById("sidebar");
+            const sidebarToggle = document.getElementById("sidebar-toggle");
+            sidebarToggle.addEventListener("click", () => {
+                const collapsed = sidebarEl.classList.toggle("collapsed");
+                sidebarToggle.setAttribute("aria-expanded", String(!collapsed));
+                sidebarToggle.innerHTML = collapsed ? "&#9656;" : "&#9662;";
+            });
+
+            /* Mode tabs: Timeline vs Heatmap */
+            document.getElementById("mode-timeline").addEventListener("click", () => {
+                if (viewMode === "timeline") return;
+                viewMode = "timeline";
+                applyState();
+            });
+            document.getElementById("mode-heatmap").addEventListener("click", () => {
+                if (viewMode === "heatmap") return;
+                stopPlayback();
+                viewMode = "heatmap";
+                applyState();
+            });
+
+            /* Category filter pills */
+            document.getElementById("filter-fault").addEventListener("click", () => {
+                showFault = !showFault;
+                sparkDirty = true;
+                applyState();
+            });
+            document.getElementById("filter-scheduled").addEventListener("click", () => {
+                showScheduled = !showScheduled;
+                sparkDirty = true;
+                applyState();
+            });
+
+            /* List tabs: Cities vs Villages */
+            const tabCities = document.getElementById("tab-cities");
+            const tabVillages = document.getElementById("tab-villages");
+            tabCities.addEventListener("click", () => {
+                if (listTab === "cities") return;
+                listTab = "cities";
+                tabCities.classList.add("active");
+                tabCities.setAttribute("aria-selected", "true");
+                tabVillages.classList.remove("active");
+                tabVillages.setAttribute("aria-selected", "false");
+                applyState();
+            });
+            tabVillages.addEventListener("click", () => {
+                if (listTab === "villages") return;
+                listTab = "villages";
+                tabVillages.classList.add("active");
+                tabVillages.setAttribute("aria-selected", "true");
+                tabCities.classList.remove("active");
+                tabCities.setAttribute("aria-selected", "false");
+                applyState();
+            });
+
+            /* Clear district button */
+            document.getElementById("clear-district").addEventListener("click", () => {
+                toggleDistrictFilter(null);
+            });
+
+            /* Event delegation for Cities / Villages list rows */
+            document.getElementById("sidebar-list").addEventListener("click", (e) => {
+                const row = e.target.closest(".area-row");
+                if (!row) return;
+                const distId = row.getAttribute("data-district");
+                if (distId) {
+                    toggleDistrictFilter(distId);
+                    return;
+                }
+                const vKey = row.getAttribute("data-village-key");
+                if (vKey) {
+                    const matching = features.filter(f => {
+                        if (!isFeatureInView(f, false)) return false;
+                        const p = f.properties || {};
+                        return (p.district + "|" + p.village) === vKey;
+                    });
+                    if (matching.length) {
+                        const coords = matching[0].geometry.coordinates;
+                        map.flyTo({ center: coords, zoom: 12, duration: 600 });
+                        openPopupForFeatures(matching, coords);
+                    }
+                }
+            });
+
+            /* Sparkline pointer interactions */
+            sparkCanvas.addEventListener("pointerdown", (e) => {
+                draggingSpark = true;
+                if (sparkCanvas.setPointerCapture) {
+                    sparkCanvas.setPointerCapture(e.pointerId);
+                }
+                seekFromClientX(e.clientX);
+                updateSparkTooltip(e.clientX);
+            });
+            sparkCanvas.addEventListener("pointermove", (e) => {
+                updateSparkTooltip(e.clientX);
+                if (draggingSpark) {
+                    seekFromClientX(e.clientX);
+                }
+            });
+            sparkCanvas.addEventListener("pointerup", () => {
+                draggingSpark = false;
+            });
+            sparkCanvas.addEventListener("pointercancel", () => {
+                draggingSpark = false;
+                document.getElementById("spark-tooltip").hidden = true;
+            });
+            sparkCanvas.addEventListener("pointerleave", () => {
+                if (!draggingSpark) {
+                    document.getElementById("spark-tooltip").hidden = true;
+                }
+            });
+
+            if (typeof ResizeObserver !== "undefined") {
+                const ro = new ResizeObserver(() => {
+                    const w = sparkCanvas.getBoundingClientRect().width;
+                    if (w > 0 && Math.abs(w - lastCanvasWidth) > 2) {
+                        sparkDirty = true;
+                        recomputeSparklineBins();
+                        drawSparkline();
+                    }
+                });
+                ro.observe(sparkCanvas);
+            } else {
+                window.addEventListener("resize", () => {
+                    sparkDirty = true;
+                    recomputeSparklineBins();
+                    drawSparkline();
+                });
+            }
 
             document.addEventListener("visibilitychange", () => {
                 if (document.hidden && playing) {
@@ -515,31 +1500,8 @@
                 }
             });
 
-            applyTime();
-        }
-
-        function activeCountAt(ts) {
-            let n = 0;
-            for (const f of features) {
-                const p = f.properties || {};
-                if (Number.isFinite(p.start_ts) && Number.isFinite(p.end_ts)) {
-                    if (p.start_ts <= ts && p.end_ts >= ts) n++;
-                }
-            }
-            return n;
-        }
-
-        function applyTime() {
-            document.getElementById("time-label").textContent = formatTs(currentTs);
-            document.getElementById("count-label").innerHTML =
-                "<strong>" + activeCountAt(currentTs) + "</strong> active outages";
-
-            /* Strict WebGL filter. */
-            map.setFilter("outages-layer", [
-                "all",
-                ["<=", ["get", "start_ts"], currentTs],
-                [">=", ["get", "end_ts"], currentTs]
-            ]);
+            sparkDirty = true;
+            applyState();
         }
 
         function stopPlayback() {
@@ -558,6 +1520,9 @@
                 stopPlayback();
                 return;
             }
+            if (viewMode === "heatmap") {
+                viewMode = "timeline";
+            }
             const btn = document.getElementById("play-pause");
             playing = true;
             btn.classList.add("playing");
@@ -571,7 +1536,7 @@
                     currentTs = Math.min(sliderMax, currentTs + playStep);
                 }
                 document.getElementById("time-slider").value = currentTs;
-                applyTime();
+                applyState();
             }, 150);
         }
     </script>
