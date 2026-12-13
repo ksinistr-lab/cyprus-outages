@@ -9,20 +9,19 @@ on:
       - "data/locations.json"
       - "data/weather/**"
       - ".github/workflows/build-map.yml"
-  schedule:
-    # Rebuild the map from the accumulated git history once a day. Delayed
-    # until after the busy morning hours; the scrape logs every 30 minutes.
-    - cron: "0 6 * * *"
+  workflow_call:
+    inputs:
+      ref:
+        description: "Git ref or commit SHA to build"
+        required: false
+        default: ""
+        type: string
   workflow_dispatch:
 
 permissions:
   contents: read
   pages: write
   id-token: write
-
-concurrency:
-  group: "pages"
-  cancel-in-progress: false
 
 jobs:
   build:
@@ -31,6 +30,7 @@ jobs:
       - name: Checkout full history
         uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.ref || '' }}
           fetch-depth: 0
 
       - name: Setup Python
@@ -54,6 +54,9 @@ jobs:
 
   deploy:
     needs: build
+    concurrency:
+      group: "pages"
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

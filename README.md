@@ -13,8 +13,8 @@ This project automatically monitors, archives, and visualizes power outages acro
 
 1. **Every 30 minutes (`:13` and `:43`)**, GitHub Actions fetches the latest EAC faults page and validates it strictly via `scripts/scrape.py`
 2. **Saves the snapshot** as `outages.json` (only if the page parsed cleanly and data changed)
-3. **Commits changes** to Git history, turning the repository into an auditable time-series database
-4. **Daily at `06:00 UTC`** (and on map code updates), `scripts/export_geojson.py` compiles the git history into `docs/timeline.geojson` and deploys the interactive map to GitHub Pages
+3. **If `outages.json` changed**, `scripts/fetch_weather.py --best-effort --skip-if-current` incrementally updates `data/weather/<YYYY>.json` from Open-Meteo (skipping the API call if the current UTC hour is already stored), commits both snapshots to Git history, and immediately triggers `build-map.yml` via `workflow_call`
+4. **`build-map.yml` compiles** the full git history and temperature archives via `scripts/export_geojson.py` into `docs/timeline.geojson` and deploys the interactive map to GitHub Pages (also runs on code/map pushes or manual dispatch)
 
 ### Why Git Scraping?
 
@@ -54,9 +54,8 @@ See [MAP_SETUP.md](MAP_SETUP.md) for basemap extraction, GitHub Pages setup, and
 .
 ├── .github/
 │   └── workflows/
-│       ├── scrape.yml           # Scheduled EAC scraper (:13, :43)
-│       ├── weather.yml          # Daily incremental Open-Meteo archive (05:30 UTC)
-│       ├── build-map.yml        # Daily GeoJSON export & GitHub Pages deploy
+│       ├── scrape.yml           # Scheduled EAC scraper (:13, :43) + weather & deploy trigger
+│       ├── build-map.yml        # GeoJSON export & GitHub Pages deploy (push / workflow_call)
 │       └── test.yml             # Unit tests on push & pull requests
 ├── data/
 │   ├── locations.json           # Cyprus OSM gazetteer (districts & 880+ places)
@@ -173,9 +172,8 @@ Example:
 
 ## Workflow Schedule
 
-- **Scrape (`scrape.yml`)**: Every 30 minutes off the hour (`:13`, `:43` UTC) following polite scraping etiquette, with sparse checkout and fail-closed validation
-- **Weather (`weather.yml`)**: Daily at `05:30 UTC` — incrementally fetches only the latest 24–48h of hourly district temperatures from Open-Meteo into `data/weather/<YYYY>.json`
-- **Map Build & Deploy (`build-map.yml`)**: Daily at `06:00 UTC`, plus automatically on pushes touching `docs/**`, `scripts/**`, or `data/locations.json`, and via manual `workflow_dispatch`
+- **Scrape & Publish (`scrape.yml`)**: Every 30 minutes off the hour (`:13`, `:43` UTC) following polite scraping etiquette, with sparse checkout and fail-closed validation. Whenever `outages.json` changes, it also runs `fetch_weather.py --best-effort --skip-if-current`, commits `outages.json` and `data/weather/<YYYY>.json` together, and triggers `build-map.yml` via `workflow_call`
+- **Map Build & Deploy (`build-map.yml`)**: Runs via `workflow_call` from `scrape.yml` on outage updates, automatically on pushes touching `docs/**`, `scripts/**`, `data/locations.json`, `data/weather/**`, or `.github/workflows/build-map.yml`, and via manual `workflow_dispatch`
 - **Tests (`test.yml`)**: Runs the stdlib `unittest` suite on pushes and pull requests
 - **Quota**: Public repositories receive unlimited GitHub Actions minutes
 

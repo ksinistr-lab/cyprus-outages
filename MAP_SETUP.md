@@ -68,14 +68,14 @@ python3 -m unittest discover -s tests -v
 ## Workflow Behavior
 
 The `build-map.yml` workflow runs automatically:
-- On push to `main` touching `docs/**`, `scripts/**`, or `data/locations.json`
-- Once per day via `schedule` (`0 6 * * *`, `06:00 UTC`) to rebuild the map from accumulated scrape commits
+- When called from `scrape.yml` (`workflow_call`) immediately after `outages.json` changes and weather data is archived
+- On push to `main` touching `docs/**`, `scripts/**`, `data/locations.json`, `data/weather/**`, or `.github/workflows/build-map.yml`
 - On manual trigger via `workflow_dispatch`
 
 The workflow:
-1. Checks out full git history (`fetch-depth: 0`)
+1. Checks out full git history (`fetch-depth: 0`, targeting the newly pushed commit SHA when called by `scrape.yml`)
 2. Runs the stdlib `unittest` suite (`tests/`)
-3. Runs `python3 scripts/export_geojson.py` to compile `outages.json` git history into `docs/timeline.geojson` (gitignored)
+3. Runs `python3 scripts/export_geojson.py` to compile `outages.json` git history + `data/weather/` into `docs/timeline.geojson` (gitignored)
 4. Uploads `docs/` as a Pages artifact and deploys to GitHub Pages
 
 ---
@@ -86,14 +86,16 @@ The workflow:
 Repository Structure:
 ├── .github/workflows/
 │   ├── build-map.yml         # CI/CD for map export & GitHub Pages deployment
-│   ├── scrape.yml            # Scheduled EAC scraper
+│   ├── scrape.yml            # Scheduled EAC scraper + weather fetch + publish trigger
 │   └── test.yml              # Unit tests on push/PR
 ├── data/
-│   └── locations.json        # OSM Cyprus district & settlement coordinates
+│   ├── locations.json        # OSM Cyprus district & settlement coordinates
+│   └── weather/              # Yearly-sharded hourly °C archives (e.g. 2026.json)
 ├── scripts/
 │   ├── extract_basemap.sh    # Protomaps PMTiles extractor (go-pmtiles CLI)
 │   ├── extract_locations.py  # Extracts data/locations.json from cyprus.pmtiles
-│   ├── export_geojson.py     # Git history -> docs/timeline.geojson converter
+│   ├── fetch_weather.py      # Incremental Open-Meteo hourly temperature fetcher
+│   ├── export_geojson.py     # Git history + weather -> docs/timeline.geojson converter
 │   ├── scrape.py             # Strict EAC HTML parser & validator
 │   ├── dev_server.py         # Local HTTP Range (206) dev server
 │   └── test_pmtiles_fetch.py # Headless PMTiles Range request verifier

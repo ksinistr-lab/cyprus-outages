@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import sys
 import tempfile
 import unittest
 from datetime import date, datetime, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 SCRIPTS_DIR = Path(__file__).resolve().parent.parent / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
@@ -110,6 +113,80 @@ class TestFetchWeather(unittest.TestCase):
                 fetch_weather.determine_fetch_range(wdir, today),
                 (date(2026, 12, 10), date(2026, 12, 12)),
             )
+
+    def test_has_hour_for_all_districts(self):
+        districts = ["Lefkosia", "Lemesos"]
+        hour_h = int(datetime(2026, 12, 12, 10, 0, tzinfo=timezone.utc).timestamp())
+        with tempfile.TemporaryDirectory() as tmpdir:
+            wdir = Path(tmpdir)
+            self.assertFalse(fetch_weather.has_hour_for_all_districts(wdir, hour_h, districts))
+
+            fetch_weather.merge_into_yearly_files(
+                wdir,
+                {"Lefkosia": {hour_h: 15.2}, "Lemesos": {hour_h: 17.4}},
+                districts,
+            )
+            self.assertTrue(fetch_weather.has_hour_for_all_districts(wdir, hour_h, districts))
+            self.assertTrue(
+                fetch_weather.has_hour_for_all_districts(wdir, hour_h + 1800, districts)
+            )
+            self.assertFalse(
+                fetch_weather.has_hour_for_all_districts(wdir, hour_h - 3600, districts)
+            )
+            self.assertFalse(
+                fetch_weather.has_hour_for_all_districts(wdir, hour_h + 3600, districts)
+            )
+
+            fetch_weather.merge_into_yearly_files(
+                wdir,
+                {"Lefkosia": {hour_h + 3600: 15.8}, "Lemesos": {}},
+                districts,
+            )
+            self.assertFalse(
+                fetch_weather.has_hour_for_all_districts(wdir, hour_h + 3600, districts)
+            )
+
+    def test_main_skip_if_current_avoids_network_call(self):
+        district_ids = [d for d, _, _ in fetch_weather.DISTRICT_SPECS]
+        current_hour_ts = (int(datetime.now(timezone.utc).timestamp()) // 3600) * 3600
+        with tempfile.TemporaryDirectory() as tmpdir:
+            wdir = Path(tmpdir)
+            fetch_weather.merge_into_yearly_files(
+                wdir,
+                {d: {current_hour_ts: 16.0 + idx} for idx, d in enumerate(district_ids)},
+                district_ids,
+            )
+
+            stub_payload = [
+                {"hourly": {"time": [current_hour_ts], "temperature_2m": [16.0 + idx]}}
+                for idx in range(len(district_ids))
+            ]
+            with patch.object(
+                fetch_weather, "fetch_open_meteo_range", return_value=stub_payload
+            ) as mock_fetch:
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    rc = fetch_weather.main(
+                        ["--weather-dir", str(wdir), "--skip-if-current"]
+                    )
+                self.assertEqual(rc, 0)
+                mock_fetch.assert_not_called()
+
+                buf2 = io.StringIO()
+                with contextlib.redirect_stdout(buf2):
+                    rc2 = fetch_weather.main(
+                        [
+                            "--weather-dir",
+                            str(wdir),
+                            "--skip-if-current",
+                            "--start-date",
+                            "2026-12-10",
+                            "--end-date",
+                            "2026-12-10",
+                        ]
+                    )
+                self.assertEqual(rc2, 0)
+                mock_fetch.assert_called_once()
 
 
 if __name__ == "__main__":

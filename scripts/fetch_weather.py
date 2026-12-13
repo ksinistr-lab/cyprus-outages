@@ -117,6 +117,41 @@ def find_latest_stored_ts(weather_dir: Path) -> int | None:
     return latest
 
 
+def has_hour_for_all_districts(
+    weather_dir: Path,
+    target_ts: int,
+    district_ids: list[str],
+) -> bool:
+    """Return True if all specified districts already have a non-null reading for target_ts hour."""
+    aligned_ts = (target_ts // STEP_SEC) * STEP_SEC
+    year = datetime.fromtimestamp(aligned_ts, tz=timezone.utc).year
+    year_path = weather_dir / f"{year}.json"
+    if not year_path.exists():
+        return False
+
+    try:
+        data = json.loads(year_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return False
+
+    start_ts = data.get("start_ts")
+    step_sec = data.get("step_sec", STEP_SEC)
+    districts = data.get("districts") or {}
+    if not isinstance(start_ts, int) or not isinstance(step_sec, int) or step_sec <= 0:
+        return False
+
+    offset = aligned_ts - start_ts
+    if offset < 0 or offset % step_sec != 0:
+        return False
+    idx = offset // step_sec
+
+    for dist_id in district_ids:
+        vals = districts.get(dist_id)
+        if not isinstance(vals, list) or idx >= len(vals) or vals[idx] is None:
+            return False
+    return True
+
+
 def determine_fetch_range(
     weather_dir: Path,
     today_utc: date,
@@ -338,6 +373,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Warn and exit 0 if Open-Meteo is unreachable",
     )
+    parser.add_argument(
+        "--skip-if-current",
+        action="store_true",
+        help="Skip Open-Meteo request if all districts already have the current UTC hour stored",
+    )
     args = parser.parse_args(argv)
 
     now_utc = datetime.now(timezone.utc)
@@ -346,6 +386,20 @@ def main(argv: list[str] | None = None) -> int:
 
     district_coords = load_district_coords(args.locations)
     district_ids = [d for d, _, _ in district_coords]
+
+    current_hour_ts = (max_ts // STEP_SEC) * STEP_SEC
+    if (
+        args.skip_if_current
+        and args.start_date is None
+        and args.end_date is None
+        and has_hour_for_all_districts(args.weather_dir, current_hour_ts, district_ids)
+    ):
+        hour_label = datetime.fromtimestamp(current_hour_ts, tz=timezone.utc).strftime(
+            "%Y-%m-%d %H:%M UTC"
+        )
+        print(f"Weather archive already has current hour ({hour_label}); skipping Open-Meteo request")
+        return 0
+
     start_date, end_date = determine_fetch_range(
         args.weather_dir,
         today_utc,
