@@ -1,1 +1,21 @@
-[]
+[
+  {
+    "areaEl": "-",
+    "areaEn": "-",
+    "category": "Fault",
+    "expectedRecoveryTime": "17/12/2026 6:30 am",
+    "expectedRecoveryTimeDisplay": "17/12/2026 6:30 am",
+    "locationCombinedText": "Lemesos, Lemesos, Lyceum area",
+    "locationDisplayText": "Lemesos, Lemesos, Lyceum area",
+    "provinceEl": "Λεμεσός",
+    "provinceEn": "Lemesos",
+    "recoveryHours": "2",
+    "sectionEl": "Περιοχη λυκειου",
+    "sectionEn": "Lyceum area",
+    "startingDateTime": "17/12/2026 4:30 am",
+    "startingDateTimeRaw": "2026-12-17 04:30:00",
+    "status": "Active",
+    "villageEl": "Λεμεσός",
+    "villageEn": "Lemesos"
+  }
+]
