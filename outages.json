@@ -1,1 +1,21 @@
-[]
+[
+  {
+    "areaEl": "Καθολική",
+    "areaEn": "Katholiki",
+    "category": "Scheduled Interruption",
+    "expectedRecoveryTime": "24/12/2026 1:00 pm",
+    "expectedRecoveryTimeDisplay": "24/12/2026 1:00 pm",
+    "locationCombinedText": "Lemesos, Lemesos, Katholiki, Part of the area",
+    "locationDisplayText": "Lemesos, Lemesos, Katholiki, Part of the area",
+    "provinceEl": "Λεμεσός",
+    "provinceEn": "Lemesos",
+    "recoveryHours": "5",
+    "sectionEl": "Μερος της περιοχης",
+    "sectionEn": "Part of the area",
+    "startingDateTime": "24/12/2026 8:00 am",
+    "startingDateTimeRaw": "2026-12-24 08:00:00",
+    "status": "Active",
+    "villageEl": "Λεμεσός",
+    "villageEn": "Lemesos"
+  }
+]
