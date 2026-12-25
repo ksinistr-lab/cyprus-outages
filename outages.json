@@ -1,1 +1,21 @@
-[]
+[
+  {
+    "areaEl": "-",
+    "areaEn": "-",
+    "category": "Fault",
+    "expectedRecoveryTime": "Under assessment",
+    "expectedRecoveryTimeDisplay": "Under assessment",
+    "locationCombinedText": "Lemesos, Trimiklini, Part of the area",
+    "locationDisplayText": "Lemesos, Trimiklini, Part of the area",
+    "provinceEl": "Λεμεσός",
+    "provinceEn": "Lemesos",
+    "recoveryHours": "0",
+    "sectionEl": "Μερος της περιοχης",
+    "sectionEn": "Part of the area",
+    "startingDateTime": "25/12/2026 9:00 am",
+    "startingDateTimeRaw": "2026-12-25 09:00:00",
+    "status": "Active",
+    "villageEl": "Τριμήκληνη",
+    "villageEn": "Trimiklini"
+  }
+]
